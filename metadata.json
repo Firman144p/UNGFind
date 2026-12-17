@@ -1,0 +1,8 @@
+{
+  "name": "UNG Find",
+  "description": "Campus lost-and-found platform for the Universitas Negeri Gorontalo community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

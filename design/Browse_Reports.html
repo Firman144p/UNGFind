@@ -1,0 +1,492 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse Reports — UNG Find (0.1.0-alpha)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="556025ed69c175d5===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-blue': '#005B8D',
+        'sky-tint': '#CDE5FF',
+        'light-primary': '#004369',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#005B8D',
+        'light-on-primary-container': '#A1D1FF',
+        'light-secondary': '#5D5B7D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAD6FE',
+        'light-on-secondary-container': '#5E5B7E',
+        'light-tertiary': '#633300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#844703',
+        'light-on-tertiary-container': '#FFBF8D',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B23',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D8D9E5',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FE',
+        'light-surface-container': '#ECEDF9',
+        'light-surface-container-high': '#E7E7F3',
+        'light-surface-container-highest': '#E1E2ED',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#DDE3EC',
+        'light-on-surface-variant': '#41474F',
+        'light-outline': '#717880',
+        'light-outline-variant': '#C0C7D0',
+        'light-inverse-surface': '#2E3039',
+        'light-inverse-on-surface': '#EFF0FC',
+        'light-inverse-primary': '#95CCFF',
+        'dark-primary': '#95CCFF',
+        'dark-on-primary': '#003352',
+        'dark-primary-container': '#005B8D',
+        'dark-on-primary-container': '#A1D1FF',
+        'dark-secondary': '#C6C2EA',
+        'dark-on-secondary': '#2F2D4C',
+        'dark-secondary-container': '#4A4869',
+        'dark-on-secondary-container': '#BCB8DF',
+        'dark-tertiary': '#FFB77C',
+        'dark-on-tertiary': '#4D2600',
+        'dark-tertiary-container': '#844703',
+        'dark-on-tertiary-container': '#FFBF8D',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131B',
+        'dark-on-background': '#E1E2ED',
+        'dark-surface': '#11131B',
+        'dark-surface-dim': '#11131B',
+        'dark-surface-bright': '#363942',
+        'dark-surface-container-lowest': '#0B0E16',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D1F28',
+        'dark-surface-container-high': '#272A32',
+        'dark-surface-container-highest': '#32343D',
+        'dark-on-surface': '#E1E2ED',
+        'dark-surface-variant': '#41474F',
+        'dark-on-surface-variant': '#C0C7D0',
+        'dark-outline': '#8B919A',
+        'dark-outline-variant': '#41474F',
+        'dark-inverse-surface': '#E1E2ED',
+        'dark-inverse-on-surface': '#2E3039',
+        'dark-inverse-primary': '#156395',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&amp;family=Source+Code+Pro:wght@500&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col justify-between pb-20 md:pb-0">
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-40 w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
+      <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <a href="../home/HomeDashboard.html" class="flex items-center gap-gutter-sm shrink-0">
+            <div class="w-9 h-9 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0" aria-hidden="true">
+              <span class="material-symbols-outlined text-[20px]">travel_explore</span>
+            </div>
+            <span class="font-headline text-headline-sm text-light-on-surface whitespace-nowrap" data-design-text-token="headline-sm">UNG Find</span>
+          </a>
+          <span role="status" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap">0.1.0-alpha</span>
+          <span role="status" class="hidden lg:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm whitespace-nowrap">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">science</span>
+            <span>Prototype</span>
+          </span>
+        </div>
+
+        <nav aria-label="Main navigation" class="hidden md:flex items-center gap-gutter-xs">
+          <a href="../home/HomeDashboard.html" class="px-3.5 py-2 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-body text-label-lg whitespace-nowrap">Home</a>
+          <a href="BrowseReports.html" aria-current="page" class="px-3.5 py-2 rounded-md bg-light-surface-container-low text-light-primary font-body text-label-lg whitespace-nowrap">Browse</a>
+          <a href="../my-reports/MyReports.html" class="px-3.5 py-2 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-body text-label-lg whitespace-nowrap">My Reports</a>
+          <a href="../my-claims/MyClaims.html" class="px-3.5 py-2 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-body text-label-lg whitespace-nowrap">My Claims</a>
+        </nav>
+
+        <div class="relative shrink-0">
+          <button id="account-menu-btn" type="button" aria-expanded="false" aria-haspopup="true" class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low">
+            <span class="w-7 h-7 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm">S</span>
+            <span class="hidden sm:inline font-body text-label-md text-light-on-surface whitespace-nowrap">Siti Rahma</span>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+          </button>
+          <div id="account-menu-dropdown" hidden class="absolute right-0 mt-2 w-60 rounded-lg bg-light-surface-container-lowest border border-light-outline-variant/70 shadow-lg py-2 z-50">
+            <div class="px-4 py-2 border-b border-light-outline-variant/40">
+              <div class="font-body text-label-md text-light-on-surface">Siti Rahma</div>
+              <div class="font-mono text-mono-sm text-light-on-surface-variant truncate">siti.rahma@ung.ac.id</div>
+            </div>
+            <a href="../my-reports/MyReports.html" class="flex items-center gap-2.5 px-4 py-2 text-body-sm text-light-on-surface hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">assignment</span>
+              <span>My Reports</span>
+            </a>
+            <a href="../my-claims/MyClaims.html" class="flex items-center gap-2.5 px-4 py-2 text-body-sm text-light-on-surface hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">fact_check</span>
+              <span>My Claims</span>
+            </a>
+            <div class="my-1 border-t border-light-outline-variant/40"></div>
+            <a href="../sign-in/SignIn.html" class="flex items-center gap-2.5 px-4 py-2 text-body-sm text-light-error hover:bg-light-error-container/30">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+              <span>Sign out</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-lg sm:py-gutter-xl flex flex-col gap-gutter-lg">
+      <!-- Breadcrumb & Title -->
+      <div class="flex flex-col gap-gutter-sm">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-2 font-body text-body-sm text-light-on-surface-variant">
+          <a href="../home/HomeDashboard.html" class="hover:text-light-primary">Home</a>
+          <span aria-hidden="true">/</span>
+          <span class="text-light-on-surface font-semibold">Browse Reports</span>
+        </nav>
+        <div class="flex flex-wrap items-end justify-between gap-gutter-md">
+          <div>
+            <h1 class="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Browse reports</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+              Filter lost and found item notices across UNG campuses.
+            </p>
+          </div>
+          <div class="flex items-center gap-gutter-sm">
+            <label for="sort-select" class="font-body text-label-md text-light-on-surface-variant">Sort:</label>
+            <select id="sort-select" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 pl-3 pr-8">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search & Filters -->
+      <section aria-label="Search and filters" class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm">
+          <div class="md:col-span-4 relative">
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+            <input id="filter-keyword" type="search" placeholder="Keyword (item, color, brand)..." aria-label="Search by keyword" class="w-full pl-10 pr-3 py-2.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+          </div>
+
+          <div class="md:col-span-2">
+            <select id="filter-type" aria-label="Report type" class="w-full py-2.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+              <option value>All types</option>
+              <option value="Lost">Lost</option>
+              <option value="Found">Found</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <select id="filter-category" aria-label="Item category" class="w-full py-2.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+              <option value>All categories</option>
+              <option value="Bags">Bags</option>
+              <option value="Electronics">Electronics</option>
+              <option value="Drinkware">Drinkware</option>
+              <option value="ID &amp; Cards">ID &amp; Cards</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <select id="filter-location" aria-label="Campus location" class="w-full py-2.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+              <option value>All locations</option>
+              <option value="Central Library">Central Library</option>
+              <option value="Faculty of Engineering">Faculty of Engineering</option>
+              <option value="Student Center">Student Center</option>
+              <option value="Rectorate Plaza">Rectorate Plaza</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <select id="filter-status" aria-label="Report status" class="w-full py-2.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+              <option value>All statuses</option>
+              <option value="Active">Active</option>
+              <option value="Pending Review">Pending Review</option>
+              <option value="Claim Submitted">Claim Submitted</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/40">
+          <div class="flex items-center gap-gutter-sm">
+            <label for="filter-date" class="font-body text-body-sm text-light-on-surface-variant">Date:</label>
+            <select id="filter-date" class="py-1.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm">
+              <option value>Any date</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+            </select>
+            <span id="results-count" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Showing 4 reports</span>
+          </div>
+          <button id="clear-filters-btn" type="button" class="inline-flex items-center gap-1.5 font-body text-label-md text-light-primary hover:underline">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">filter_alt_off</span>
+            <span>Clear filters</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Report Cards Grid -->
+      <section aria-label="Report results">
+        <div id="browse-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md items-stretch">
+          <article class="report-card h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between" data-title="navy canvas backpack" data-type="Found" data-category="Bags" data-location="Central Library" data-status="Active">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA4X8Go0WiC5X8zLe1rVdekvqKIoEP88FqjMK9ikEQmUXm4CSAXFbQCCy-EKr0X05Ya4V5xQ9KrQGzq6vYGGbVsv0Ju7nyDaiCLS5AwCzS-kM8TpyKAID88I8QnCLjo03R5P7qSQ0xPpRfPitBkspkW3hGL6v3xHXbthG2dU5aiY8K1DwUBpja4nn8WHnPvFll9oThRncp9vjotgRvPPXXsWmQ8646C-6XuOMi3uN4xU71nsZ1gOi0" alt="Navy canvas backpack" class="w-full h-48 object-cover" data-stitch-original-src="abdb7978ca27c0f3===../../images/item_backpack.jpg">
+              <div class="p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container-low text-light-primary font-body text-label-sm">Found</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm">Active</span>
+                </div>
+                <h2 class="font-headline text-headline-sm text-light-on-surface">Navy Canvas Backpack</h2>
+                <div class="flex flex-col gap-1 text-body-sm text-light-on-surface-variant">
+                  <span class="inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>Central Library — 2nd Floor</span>
+                  <span class="inline-flex items-center gap-1.5 tabular-nums"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>Dec 15, 2026</span>
+                </div>
+              </div>
+            </div>
+            <div class="px-gutter-md pb-gutter-md">
+              <a href="../report-details/ReportDetails.html" class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors">View Details</a>
+            </div>
+          </article>
+
+          <article class="report-card h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between" data-title="usb-c laptop charger" data-type="Lost" data-category="Electronics" data-location="Faculty of Engineering" data-status="Active">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrChEMSEO_Iv9n5x-kx7EhqzsDUQjEpIXHAQcRHasvy-BqtIMmfYqtkDiHj39mFDLenmE3hY_sIo031DIbuOz0Dl_zL-azMvzRiQ5_1n5cPB5zkkRTtpWgz0Q0j3_XrQCCR0_ZSOpLErHLVpFnnCcnmzrm3lYzzzAHdriNF6jhUyzwAkW3eF-JAZgQPTlH5m3HBuIZapxIURBPq-XttThUQPyEkFvvXw4Pu5e9f7RI9XNnZT6-73mg" alt="White USB-C laptop charger" class="w-full h-48 object-cover" data-stitch-original-src="435a0a8a7844b913===../../images/item_charger.jpg">
+              <div class="p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-error-container/60 text-light-on-error-container font-body text-label-sm">Lost</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm">Active</span>
+                </div>
+                <h2 class="font-headline text-headline-sm text-light-on-surface">USB-C Laptop Charger</h2>
+                <div class="flex flex-col gap-1 text-body-sm text-light-on-surface-variant">
+                  <span class="inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>Faculty of Engineering</span>
+                  <span class="inline-flex items-center gap-1.5 tabular-nums"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>Dec 14, 2026</span>
+                </div>
+              </div>
+            </div>
+            <div class="px-gutter-md pb-gutter-md">
+              <a href="../report-details/ReportDetails.html" class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors">View Details</a>
+            </div>
+          </article>
+
+          <article class="report-card h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between" data-title="wireless earbuds case" data-type="Found" data-category="Electronics" data-location="Student Center" data-status="Claim Submitted">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDA-PhtaZ5rawsNLOFiOvxEMYLbmzjcV4akCYqBoIbHU8KXQcntOv46DDzm5hnsBfG4H4IfcUYQXXKcMiwMFyQ_4VbKpPJJ9Bob_tGIP-MuLEUxfoDF0kjrUKG2sBiyavVhCMti9gTyW5VZuK8SUqLlUbstEtLYgqd0dilLZ7GQ7qL-J4Nw7FJyVylBUVYToqE9GUa133YKLsLGCTXF1vejU9ozAOM5zzl7kpgcw0QbHm_nhtuzBg" alt="White wireless earbuds case" class="w-full h-48 object-cover" data-stitch-original-src="2ecfc19336d8b331===../../images/item_earbuds.jpg">
+              <div class="p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container-low text-light-primary font-body text-label-sm">Found</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-body text-label-sm">Claim Submitted</span>
+                </div>
+                <h2 class="font-headline text-headline-sm text-light-on-surface">Wireless Earbuds Case</h2>
+                <div class="flex flex-col gap-1 text-body-sm text-light-on-surface-variant">
+                  <span class="inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>Student Center</span>
+                  <span class="inline-flex items-center gap-1.5 tabular-nums"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>Dec 13, 2026</span>
+                </div>
+              </div>
+            </div>
+            <div class="px-gutter-md pb-gutter-md">
+              <a href="../report-details/ReportDetails.html" class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors">View Details</a>
+            </div>
+          </article>
+
+          <article class="report-card h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between" data-title="matte silver tumbler" data-type="Found" data-category="Drinkware" data-location="Rectorate Plaza" data-status="Resolved">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDmSqY3L2nf6jH8r7FZPPVKUVAVStAO5QwsyvQZn5E41Otc5NlCxaHk3IUHrkCDpsiPM5vTZtIBEfOzOUZErsgazdI1ANAJMlq-qS3TgcxIUYDkiP_cqheMnsinrp1k3cdkdo7tP4Y8zzv5bDaqcxiHMNFTM5vgaWbVxfvDnHPDXkr1wWW9IAUjEtueHRekrYUIrw6N2PWiFsNnlleqNc3YQcSZyYr-WcHSC6Jqk8XLP-C90wWt2g" alt="Matte silver tumbler" class="w-full h-48 object-cover" data-stitch-original-src="19b0272c5acc2599===../../images/item_tumbler.jpg">
+              <div class="p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container-low text-light-primary font-body text-label-sm">Found</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm">Resolved</span>
+                </div>
+                <h2 class="font-headline text-headline-sm text-light-on-surface">Matte Silver Tumbler</h2>
+                <div class="flex flex-col gap-1 text-body-sm text-light-on-surface-variant">
+                  <span class="inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>Rectorate Plaza</span>
+                  <span class="inline-flex items-center gap-1.5 tabular-nums"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>Dec 11, 2026</span>
+                </div>
+              </div>
+            </div>
+            <div class="px-gutter-md pb-gutter-md">
+              <a href="../report-details/ReportDetails.html" class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors">View Details</a>
+            </div>
+          </article>
+        </div>
+
+        <!-- No Results State -->
+        <div id="no-results-state" hidden class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
+          <div class="w-12 h-12 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center" aria-hidden="true">
+            <span class="material-symbols-outlined text-[24px]">search_off</span>
+          </div>
+          <div class="flex flex-col gap-1 max-w-md">
+            <h2 class="font-headline text-headline-sm text-light-on-surface">No matching reports found</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              Try broadening your keyword or clearing one or more active filters.
+            </p>
+          </div>
+          <button id="reset-no-results-btn" type="button" class="px-5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-body text-label-md">
+            Clear all filters
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full py-gutter-md px-gutter-md sm:px-gutter-lg border-t border-light-outline-variant/40 bg-light-surface-container-lowest">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-gutter-sm text-light-on-surface-variant">
+        <span class="font-body text-body-sm">UNG Find · 0.1.0-alpha · Prototype — demo data only</span>
+        <a href="../admin-dashboard/AdminDashboard.html" class="font-body text-label-md text-light-primary hover:underline">Admin Console (Staff Demo)</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav aria-label="Mobile navigation" class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-light-outline-variant/60 bg-light-surface-container-lowest px-gutter-sm py-1.5 grid grid-cols-4 gap-1">
+    <a href="../home/HomeDashboard.html" class="flex flex-col items-center justify-center py-1 rounded-md text-light-on-surface-variant">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+      <span class="font-body text-label-sm">Home</span>
+    </a>
+    <a href="BrowseReports.html" aria-current="page" class="flex flex-col items-center justify-center py-1 rounded-md text-light-primary">
+      <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">search</span>
+      <span class="font-body text-label-sm">Browse</span>
+    </a>
+    <a href="../my-reports/MyReports.html" class="flex flex-col items-center justify-center py-1 rounded-md text-light-on-surface-variant">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment</span>
+      <span class="font-body text-label-sm">Reports</span>
+    </a>
+    <a href="../my-claims/MyClaims.html" class="flex flex-col items-center justify-center py-1 rounded-md text-light-on-surface-variant">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">fact_check</span>
+      <span class="font-body text-label-sm">Claims</span>
+    </a>
+  </nav>
+
+  <script>
+    (function () {
+      const btn = document.getElementById('account-menu-btn');
+      const menu = document.getElementById('account-menu-dropdown');
+      if (btn && menu) {
+        btn.addEventListener('click', function () {
+          menu.hidden = !menu.hidden;
+          btn.setAttribute('aria-expanded', String(!menu.hidden));
+        });
+      }
+
+      const keyword = document.getElementById('filter-keyword');
+      const type = document.getElementById('filter-type');
+      const category = document.getElementById('filter-category');
+      const location = document.getElementById('filter-location');
+      const status = document.getElementById('filter-status');
+      const clearBtn = document.getElementById('clear-filters-btn');
+      const resetNoResults = document.getElementById('reset-no-results-btn');
+      const cards = Array.from(document.querySelectorAll('.report-card'));
+      const countEl = document.getElementById('results-count');
+      const noResults = document.getElementById('no-results-state');
+
+      function applyFilters() {
+        const q = (keyword.value || '').trim().toLowerCase();
+        const t = type.value;
+        const c = category.value;
+        const l = location.value;
+        const s = status.value;
+        let visible = 0;
+
+        cards.forEach(function (card) {
+          const matchQ = !q || card.dataset.title.includes(q) || card.dataset.location.toLowerCase().includes(q);
+          const matchT = !t || card.dataset.type === t;
+          const matchC = !c || card.dataset.category === c;
+          const matchL = !l || card.dataset.location === l;
+          const matchS = !s || card.dataset.status === s;
+          const show = matchQ && matchT && matchC && matchL && matchS;
+          card.hidden = !show;
+          if (show) visible++;
+        });
+
+        countEl.textContent = 'Showing ' + visible + (visible === 1 ? ' report' : ' reports');
+        noResults.hidden = visible > 0;
+      }
+
+      function clearAll() {
+        keyword.value = '';
+        type.value = '';
+        category.value = '';
+        location.value = '';
+        status.value = '';
+        applyFilters();
+      }
+
+      [keyword, type, category, location, status].forEach(function (el) {
+        if (el) el.addEventListener('input', applyFilters);
+        if (el) el.addEventListener('change', applyFilters);
+      });
+      if (clearBtn) clearBtn.addEventListener('click', clearAll);
+      if (resetNoResults) resetNoResults.addEventListener('click', clearAll);
+    })();
+  </script>
+
+
+</body></html>

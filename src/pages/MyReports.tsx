@@ -1,0 +1,377 @@
+import React, { useState } from 'react';
+import { formatReadableError } from '../supabase';
+import {
+  AppRoute,
+  BLUEPRINT_LIMITS,
+  CAMPUS_AREAS,
+  ITEM_CATEGORIES,
+  ItemCategory,
+  ReportItem,
+} from '../types';
+import { UpdateMyReportInput } from '../services/supabaseService';
+import { SafeImage } from '../components/SafeImage';
+import { ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
+import { formatDisplayDate } from './HomeDashboard';
+
+interface MyReportsProps {
+  reports: ReportItem[];
+  loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  onNavigate: (route: AppRoute) => void;
+  onOpenReport: (reportId: string) => void;
+  onUpdateMyReport: (reportId: string, input: UpdateMyReportInput) => Promise<void>;
+}
+
+export const MyReports: React.FC<MyReportsProps> = ({
+  reports,
+  loading,
+  error,
+  onRetry,
+  onNavigate,
+  onOpenReport,
+  onUpdateMyReport,
+}) => {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCategory, setEditCategory] = useState<ItemCategory>('Other');
+  const [editDesc, setEditDesc] = useState('');
+  const [editCampusArea, setEditCampusArea] = useState<string>(CAMPUS_AREAS[0]);
+  const [editLocation, setEditLocation] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const startEditing = (item: ReportItem) => {
+    setEditingId(item.id);
+    setEditTitle(item.title);
+    setEditCategory(item.category);
+    setEditDesc(item.description);
+    setEditCampusArea(item.campusArea || CAMPUS_AREAS[0]);
+    setEditLocation(item.location);
+    setEditDate(item.incidentDate);
+    setEditError(null);
+  };
+
+  const handleSaveEdit = async (item: ReportItem) => {
+    if (editTitle.trim().length < 2 || editDesc.trim().length < 5 || editLocation.trim().length < 2) {
+      setEditError('Please fill in item name (min 2 chars), description (min 5 chars), and location.');
+      return;
+    }
+    setSavingId(item.id);
+    setEditError(null);
+    try {
+      await onUpdateMyReport(item.id, {
+        title: editTitle.trim(),
+        category: editCategory,
+        description: editDesc.trim(),
+        campusArea: editCampusArea,
+        location: editLocation.trim(),
+        incidentDate: editDate,
+        incidentTime: item.incidentTime,
+        currentStatus: item.status,
+      });
+      setEditingId(null);
+    } catch (err) {
+      setEditError(formatReadableError(err));
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  return (
+    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
+            My Reports
+          </h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Track review statuses and updates for lost and found item reports you submitted.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('report-lost')}
+            className="px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+          >
+            Report Lost
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('report-found')}
+            className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+          >
+            Report Found
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <section className="flex flex-col gap-2.5" aria-label="Loading reports">
+          {[1, 2].map((slot) => (
+            <div
+              key={slot}
+              className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center gap-4 animate-pulse"
+            >
+              <div className="w-16 h-16 rounded-lg bg-light-surface-container-high shrink-0" />
+              <div className="flex-1 flex flex-col gap-2">
+                <div className="h-4 w-32 rounded bg-light-surface-container-high" />
+                <div className="h-5 w-56 rounded bg-light-surface-container-high" />
+                <div className="h-3 w-40 rounded bg-light-surface-container" />
+              </div>
+            </div>
+          ))}
+        </section>
+      ) : error && reports.length === 0 ? (
+        <section
+          role="alert"
+          className="rounded-xl bg-light-error-container/40 border border-light-error/30 p-8 text-center flex flex-col items-center gap-4"
+        >
+          <span className="material-symbols-outlined text-[28px] text-light-error" aria-hidden="true">
+            error_outline
+          </span>
+          <div className="flex flex-col gap-1 max-w-md">
+            <h2 className="font-headline text-headline-sm text-light-on-surface">
+              Unable to load your reports
+            </h2>
+            <p className="font-body text-body-sm text-light-on-error-container">{error}</p>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+            >
+              Retry
+            </button>
+          )}
+        </section>
+      ) : reports.length === 0 ? (
+        <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-8 text-center flex flex-col items-center gap-4">
+          <div
+            className="w-12 h-12 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <span className="material-symbols-outlined text-[24px]">assignment</span>
+          </div>
+          <div className="flex flex-col gap-1 max-w-md">
+            <h2 className="font-headline text-headline-sm text-light-on-surface">
+              You haven’t submitted any reports yet
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              If you lost something on campus or found an item, create a report to get started.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('report-lost')}
+              className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+            >
+              Report a Lost Item
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('report-found')}
+              className="px-5 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+            >
+              Report a Found Item
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section className="flex flex-col gap-3">
+          {reports.map((item) => {
+            const canEdit =
+              item.status === 'Pending Review' ||
+              item.status === 'More Information Needed' ||
+              item.status === 'Active';
+
+            return (
+              <article
+                key={item.id}
+                className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-6 flex flex-col gap-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-4">
+                    <SafeImage
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="w-16 h-16 rounded-lg object-cover shrink-0"
+                      fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
+                    />
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ReportTypeTag type={item.type} />
+                        <ReportStatusTag status={item.status} />
+                        <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                          #{item.caseCode}
+                        </span>
+                      </div>
+                      <h2 className="font-headline text-headline-sm text-light-on-surface">
+                        {item.title}
+                      </h2>
+                      <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                        {formatDisplayDate(item.incidentDate)} · {item.location}
+                        {item.status === 'Resolved' && item.handoverDate
+                          ? ` · Handed over ${formatDisplayDate(item.handoverDate)}`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {canEdit && editingId !== item.id && (
+                      <button
+                        type="button"
+                        onClick={() => startEditing(item)}
+                        className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
+                      >
+                        {item.status === 'More Information Needed' ? 'Update & Resubmit' : 'Edit'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenReport(item.id)}
+                      className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
+                    >
+                      View Details
+                    </button>
+                  </div>
+                </div>
+
+                {item.adminNote && (
+                  <div className="rounded-md bg-light-surface-container-low border border-light-outline-variant/60 px-3.5 py-2.5 font-body text-body-sm text-light-on-surface-variant">
+                    <span className="font-semibold text-light-on-surface">Staff note:</span>{' '}
+                    {item.adminNote}
+                  </div>
+                )}
+
+                {editingId === item.id && (
+                  <div className="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 p-4 flex flex-col gap-3">
+                    {editError && (
+                      <div role="alert" className="font-body text-body-sm text-light-error">
+                        {editError}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor={`edit-title-${item.id}`}
+                          className="font-body text-label-sm text-light-on-surface"
+                        >
+                          Item name
+                        </label>
+                        <input
+                          id={`edit-title-${item.id}`}
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.MAX_TITLE_LENGTH}
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-sm"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor={`edit-cat-${item.id}`}
+                          className="font-body text-label-sm text-light-on-surface"
+                        >
+                          Category
+                        </label>
+                        <select
+                          id={`edit-cat-${item.id}`}
+                          value={editCategory}
+                          onChange={(e) => setEditCategory(e.target.value as ItemCategory)}
+                          className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-sm"
+                        >
+                          {ITEM_CATEGORIES.map((c) => (
+                            <option key={c.value} value={c.value}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor={`edit-area-${item.id}`}
+                          className="font-body text-label-sm text-light-on-surface"
+                        >
+                          Campus building / area
+                        </label>
+                        <select
+                          id={`edit-area-${item.id}`}
+                          value={editCampusArea}
+                          onChange={(e) => setEditCampusArea(e.target.value)}
+                          className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-sm"
+                        >
+                          {CAMPUS_AREAS.map((area) => (
+                            <option key={area} value={area}>
+                              {area}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor={`edit-loc-${item.id}`}
+                          className="font-body text-label-sm text-light-on-surface"
+                        >
+                          Location description
+                        </label>
+                        <input
+                          id={`edit-loc-${item.id}`}
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.MAX_LOCATION_LENGTH}
+                          value={editLocation}
+                          onChange={(e) => setEditLocation(e.target.value)}
+                          className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor={`edit-desc-${item.id}`}
+                        className="font-body text-label-sm text-light-on-surface"
+                      >
+                        Description
+                      </label>
+                      <textarea
+                        id={`edit-desc-${item.id}`}
+                        rows={2}
+                        maxLength={BLUEPRINT_LIMITS.MAX_DESCRIPTION_LENGTH}
+                        value={editDesc}
+                        onChange={(e) => setEditDesc(e.target.value)}
+                        className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-sm"
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="px-4 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingId === item.id}
+                        onClick={() => handleSaveEdit(item)}
+                        className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container disabled:opacity-60"
+                      >
+                        {savingId === item.id ? 'Saving...' : 'Save Changes'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      )}
+    </main>
+  );
+};

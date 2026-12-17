@@ -1,0 +1,736 @@
+import { User } from '@supabase/supabase-js';
+import {
+  requireSupabaseClient,
+  resolveStorageUrls,
+} from '../supabase';
+import {
+  AdminAuditLogItem,
+  BLUEPRINT_LIMITS,
+  ClaimItem,
+  ClaimStatus,
+  ItemCategory,
+  ReportItem,
+  ReportPrivateDetails,
+  ReportStatus,
+  ReportType,
+  UserAffiliation,
+  UserProfile,
+} from '../types';
+
+function clampString(val: string, maxLen: number): string {
+  return val.trim().slice(0, maxLen);
+}
+
+function toMs(val: unknown): number {
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+function toOptionalMs(val: unknown): number | undefined {
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function mapReportRow(
+  row: Record<string, unknown>,
+  signedUrlMap: Record<string, string> = {}
+): ReportItem {
+  const imagePath =
+    typeof row.image_path === 'string' && row.image_path ? row.image_path : undefined;
+
+  let imageUrl: string | undefined;
+  if (imagePath) {
+    if (
+      imagePath.startsWith('https://') ||
+      imagePath.startsWith('http://') ||
+      imagePath.startsWith('/src/assets/')
+    ) {
+      imageUrl = imagePath;
+    } else if (signedUrlMap[imagePath]) {
+      imageUrl = signedUrlMap[imagePath];
+    }
+  }
+
+  return {
+    id: String(row.id ?? ''),
+    caseCode: String(row.case_code ?? ''),
+    type: (row.type as ReportType) ?? 'Found',
+    status: (row.status as ReportStatus) ?? 'Pending Review',
+    title: String(row.title ?? ''),
+    category: (row.category as ItemCategory) ?? 'Other',
+    description: String(row.description ?? ''),
+    location: String(row.location ?? ''),
+    campusArea: String(row.campus_area ?? ''),
+    incidentDate: String(row.incident_date ?? ''),
+    incidentTime:
+      typeof row.incident_time === 'string' && row.incident_time
+        ? row.incident_time
+        : undefined,
+    imagePath,
+    imageUrl,
+    adminNote:
+      typeof row.admin_note === 'string' && row.admin_note ? row.admin_note : undefined,
+    handoverDate:
+      typeof row.handover_date === 'string' && row.handover_date
+        ? row.handover_date
+        : undefined,
+    reviewedByEmail:
+      typeof row.reviewed_by_email === 'string' && row.reviewed_by_email
+        ? row.reviewed_by_email
+        : undefined,
+    reviewedAtMs: toOptionalMs(row.reviewed_at),
+    resolvedByEmail:
+      typeof row.resolved_by_email === 'string' && row.resolved_by_email
+        ? row.resolved_by_email
+        : undefined,
+    resolvedAtMs: toOptionalMs(row.resolved_at),
+    reporterId: String(row.reporter_id ?? ''),
+    createdAtMs: toMs(row.created_at),
+    updatedAtMs: toMs(row.updated_at),
+  };
+}
+
+function mapClaimRow(row: Record<string, unknown>): ClaimItem {
+  return {
+    id: String(row.id ?? ''),
+    claimCode: String(row.claim_code ?? ''),
+    reportId: String(row.report_id ?? ''),
+    reportTitle: String(row.report_title ?? ''),
+    reportType: 'Found',
+    caseCode: String(row.case_code ?? ''),
+    claimantId: String(row.claimant_id ?? ''),
+    claimantName: String(row.claimant_name ?? ''),
+    claimantEmail: String(row.claimant_email ?? ''),
+    evidence: String(row.evidence ?? ''),
+    lastSeenContext:
+      typeof row.last_seen_context === 'string' && row.last_seen_context
+        ? row.last_seen_context
+        : undefined,
+    status: (row.status as ClaimStatus) ?? 'Pending Review',
+    adminNote:
+      typeof row.admin_note === 'string' && row.admin_note ? row.admin_note : undefined,
+    handoverDate:
+      typeof row.handover_date === 'string' && row.handover_date
+        ? row.handover_date
+        : undefined,
+    reviewedByEmail:
+      typeof row.reviewed_by_email === 'string' && row.reviewed_by_email
+        ? row.reviewed_by_email
+        : undefined,
+    reviewedAtMs: toOptionalMs(row.reviewed_at),
+    handoverRecordedByEmail:
+      typeof row.handover_recorded_by_email === 'string' && row.handover_recorded_by_email
+        ? row.handover_recorded_by_email
+        : undefined,
+    handoverRecordedAtMs: toOptionalMs(row.handover_recorded_at),
+    createdAtMs: toMs(row.created_at),
+    updatedAtMs: toMs(row.updated_at),
+  };
+}
+
+async function hydrateReportsWithSignedUrls(
+  rows: Record<string, unknown>[]
+): Promise<ReportItem[]> {
+  const imagePaths = rows
+    .map((r) => (typeof r.image_path === 'string' ? r.image_path : ''))
+    .filter(Boolean);
+  const signedMap = await resolveStorageUrls(imagePaths);
+  return rows.map((row) => mapReportRow(row, signedMap));
+}
+
+export function generateSafeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  const ts = Date.now().toString(36);
+  return `${prefix}-${ts}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+export function generateCaseCode(): string {
+  const num = Math.floor(100 + Math.random() * 899);
+  const suffix = Math.random().toString(36).slice(2, 4).toUpperCase();
+  return `UNG-2026-${num}${suffix}`;
+}
+
+export function generateClaimCode(): string {
+  const num = Math.floor(200 + Math.random() * 799);
+  return `CLM-${num}`;
+}
+
+export async function checkIsAdmin(user: User): Promise<boolean> {
+  const client = requireSupabaseClient();
+  if (user.app_metadata?.role === 'admin' || user.app_metadata?.admin === true) {
+    return true;
+  }
+
+  try {
+    const { data, error } = await client
+      .from('admin_accounts')
+      .select('user_id')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) return false;
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureUserProfile(
+  user: User,
+  defaultAffiliation: UserAffiliation = 'student'
+): Promise<UserProfile> {
+  const client = requireSupabaseClient();
+  const isAdmin = await checkIsAdmin(user);
+
+  const metaName =
+    typeof user.user_metadata?.full_name === 'string'
+      ? user.user_metadata.full_name
+      : typeof user.user_metadata?.name === 'string'
+      ? user.user_metadata.name
+      : '';
+
+  const displayName = clampString(
+    metaName || user.email?.split('@')[0] || 'UNG Member',
+    BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
+  );
+  const email = clampString(user.email || '', BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH);
+
+  const { data: existing, error: fetchError } = await client
+    .from('profiles')
+    .select('id, display_name, email, affiliation, role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (fetchError) {
+    throw fetchError;
+  }
+
+  if (!existing) {
+    const { error: insertError } = await client.from('profiles').insert({
+      id: user.id,
+      display_name: displayName,
+      email,
+      affiliation: defaultAffiliation,
+      role: 'member',
+    });
+
+    if (insertError) {
+      throw insertError;
+    }
+
+    return {
+      uid: user.id,
+      displayName,
+      email,
+      affiliation: defaultAffiliation,
+      role: isAdmin ? 'admin' : 'member',
+    };
+  }
+
+  const affiliationRaw = existing.affiliation;
+  const affiliation: UserAffiliation =
+    affiliationRaw === 'lecturer' || affiliationRaw === 'staff' ? affiliationRaw : 'student';
+
+  return {
+    uid: user.id,
+    displayName: String(existing.display_name || displayName),
+    email: String(existing.email || email),
+    affiliation,
+    role: isAdmin ? 'admin' : 'member',
+  };
+}
+
+export async function updateUserAffiliation(
+  uid: string,
+  affiliation: UserAffiliation
+): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client
+    .from('profiles')
+    .update({ affiliation })
+    .eq('id', uid);
+
+  if (error) throw error;
+}
+
+const PUBLIC_REPORT_COLUMNS =
+  'id, case_code, type, status, title, category, description, location, campus_area, incident_date, incident_time, image_path, handover_date, reporter_id, created_at, updated_at';
+
+const FULL_REPORT_COLUMNS =
+  'id, case_code, type, status, title, category, description, location, campus_area, incident_date, incident_time, image_path, admin_note, handover_date, reviewed_by_email, reviewed_at, resolved_by_email, resolved_at, reporter_id, created_at, updated_at';
+
+export async function fetchPublicReports(): Promise<ReportItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('reports')
+    .select(PUBLIC_REPORT_COLUMNS)
+    .in('status', ['Active', 'Claim Submitted', 'Resolved'])
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) throw error;
+  return hydrateReportsWithSignedUrls((data || []) as Record<string, unknown>[]);
+}
+
+export async function fetchMyReports(uid: string): Promise<ReportItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('reports')
+    .select(FULL_REPORT_COLUMNS)
+    .eq('reporter_id', uid)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) throw error;
+  return hydrateReportsWithSignedUrls((data || []) as Record<string, unknown>[]);
+}
+
+export async function fetchAllReportsAdmin(): Promise<ReportItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('reports')
+    .select(FULL_REPORT_COLUMNS)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) throw error;
+  return hydrateReportsWithSignedUrls((data || []) as Record<string, unknown>[]);
+}
+
+export async function fetchReportPrivateDetails(
+  reportId: string
+): Promise<ReportPrivateDetails | null> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('report_private_details')
+    .select('report_id, reporter_id, reporter_name, reporter_email, private_notes')
+    .eq('report_id', reportId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+
+  return {
+    reportId: String(data.report_id ?? reportId),
+    reporterId: String(data.reporter_id ?? ''),
+    reporterName: String(data.reporter_name ?? ''),
+    reporterEmail: String(data.reporter_email ?? ''),
+    privateNotes: String(data.private_notes ?? ''),
+  };
+}
+
+export interface CreateReportInput {
+  reportId?: string;
+  type: ReportType;
+  title: string;
+  category: ItemCategory;
+  description: string;
+  privateNotes: string;
+  location: string;
+  campusArea: string;
+  incidentDate: string;
+  incidentTime?: string;
+  imagePath?: string;
+  imageUrl?: string;
+}
+
+export async function createReport(
+  input: CreateReportInput,
+  profile: UserProfile
+): Promise<ReportItem> {
+  const client = requireSupabaseClient();
+  const reportId =
+    input.reportId && BLUEPRINT_LIMITS.ID_PATTERN.test(input.reportId)
+      ? input.reportId
+      : generateSafeId('rep');
+  const caseCode = generateCaseCode();
+
+  const title = clampString(input.title, BLUEPRINT_LIMITS.MAX_TITLE_LENGTH);
+  const description = clampString(input.description, BLUEPRINT_LIMITS.MAX_DESCRIPTION_LENGTH);
+  const location = clampString(input.location, BLUEPRINT_LIMITS.MAX_LOCATION_LENGTH);
+  const campusArea = clampString(input.campusArea, BLUEPRINT_LIMITS.MAX_CAMPUS_AREA_LENGTH);
+  const incidentDate = clampString(
+    input.incidentDate,
+    BLUEPRINT_LIMITS.MAX_INCIDENT_DATE_LENGTH
+  );
+  const incidentTime =
+    input.incidentTime && input.incidentTime.trim()
+      ? clampString(input.incidentTime, BLUEPRINT_LIMITS.MAX_INCIDENT_TIME_LENGTH)
+      : null;
+  const imagePath =
+    input.imagePath && input.imagePath.trim()
+      ? clampString(input.imagePath, BLUEPRINT_LIMITS.MAX_IMAGE_URL_LENGTH)
+      : null;
+  const privateNotes = clampString(
+    input.privateNotes || '',
+    BLUEPRINT_LIMITS.MAX_PRIVATE_NOTES_LENGTH
+  );
+
+  const { data: insertedReport, error: reportError } = await client
+    .from('reports')
+    .insert({
+      id: reportId,
+      case_code: caseCode,
+      type: input.type,
+      status: 'Pending Review',
+      title,
+      category: input.category,
+      description,
+      location,
+      campus_area: campusArea,
+      incident_date: incidentDate,
+      incident_time: incidentTime,
+      image_path: imagePath,
+      reporter_id: profile.uid,
+    })
+    .select(FULL_REPORT_COLUMNS)
+    .single();
+
+  if (reportError || !insertedReport) {
+    throw reportError || new Error('Failed to create report.');
+  }
+
+  const { error: privateError } = await client.from('report_private_details').insert({
+    report_id: reportId,
+    reporter_id: profile.uid,
+    reporter_name: clampString(
+      profile.displayName,
+      BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
+    ),
+    reporter_email: clampString(profile.email, BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH),
+    private_notes: privateNotes,
+  });
+
+  if (privateError) {
+    throw privateError;
+  }
+
+  const mapped = mapReportRow(insertedReport as Record<string, unknown>);
+  if (input.imageUrl) {
+    mapped.imageUrl = input.imageUrl;
+  }
+  return mapped;
+}
+
+export interface UpdateMyReportInput {
+  title: string;
+  category: ItemCategory;
+  description: string;
+  location: string;
+  campusArea: string;
+  incidentDate: string;
+  incidentTime?: string;
+  privateNotes?: string;
+  currentStatus: ReportStatus;
+}
+
+export async function updateMyReport(
+  reportId: string,
+  input: UpdateMyReportInput
+): Promise<ReportStatus> {
+  const client = requireSupabaseClient();
+  const nextStatus: ReportStatus =
+    input.currentStatus === 'More Information Needed'
+      ? 'Pending Review'
+      : input.currentStatus;
+
+  const updates: Record<string, unknown> = {
+    title: clampString(input.title, BLUEPRINT_LIMITS.MAX_TITLE_LENGTH),
+    category: input.category,
+    description: clampString(input.description, BLUEPRINT_LIMITS.MAX_DESCRIPTION_LENGTH),
+    location: clampString(input.location, BLUEPRINT_LIMITS.MAX_LOCATION_LENGTH),
+    campus_area: clampString(input.campusArea, BLUEPRINT_LIMITS.MAX_CAMPUS_AREA_LENGTH),
+    incident_date: clampString(
+      input.incidentDate,
+      BLUEPRINT_LIMITS.MAX_INCIDENT_DATE_LENGTH
+    ),
+    status: nextStatus,
+  };
+
+  if (input.incidentTime !== undefined) {
+    updates.incident_time = clampString(
+      input.incidentTime,
+      BLUEPRINT_LIMITS.MAX_INCIDENT_TIME_LENGTH
+    );
+  }
+
+  const { error } = await client.from('reports').update(updates).eq('id', reportId);
+  if (error) throw error;
+
+  if (
+    input.privateNotes !== undefined &&
+    (input.currentStatus === 'Pending Review' ||
+      input.currentStatus === 'More Information Needed')
+  ) {
+    const { error: privError } = await client
+      .from('report_private_details')
+      .update({
+        private_notes: clampString(
+          input.privateNotes,
+          BLUEPRINT_LIMITS.MAX_PRIVATE_NOTES_LENGTH
+        ),
+      })
+      .eq('report_id', reportId);
+    if (privError) throw privError;
+  }
+
+  return nextStatus;
+}
+
+export async function moderateReportAdmin(
+  reportId: string,
+  status: ReportStatus,
+  adminNote?: string,
+  handoverDate?: string,
+  adminProfile?: UserProfile
+): Promise<void> {
+  const client = requireSupabaseClient();
+  const nowIso = new Date().toISOString();
+  const updates: Record<string, unknown> = {
+    status,
+    reviewed_by: adminProfile?.uid ?? null,
+    reviewed_by_email: adminProfile?.email ?? null,
+    reviewed_at: nowIso,
+  };
+
+  if (adminNote !== undefined) {
+    updates.admin_note = clampString(adminNote, BLUEPRINT_LIMITS.MAX_ADMIN_NOTE_LENGTH);
+  }
+  if (handoverDate !== undefined && handoverDate.trim()) {
+    updates.handover_date = clampString(
+      handoverDate,
+      BLUEPRINT_LIMITS.MAX_INCIDENT_DATE_LENGTH
+    );
+  }
+  if (status === 'Resolved') {
+    updates.resolved_by = adminProfile?.uid ?? null;
+    updates.resolved_by_email = adminProfile?.email ?? null;
+    updates.resolved_at = nowIso;
+  }
+
+  const { error } = await client.from('reports').update(updates).eq('id', reportId);
+  if (error) throw error;
+}
+
+const CLAIM_COLUMNS =
+  'id, claim_code, report_id, report_title, report_type, case_code, claimant_id, claimant_name, claimant_email, evidence, last_seen_context, status, admin_note, handover_date, reviewed_by_email, reviewed_at, handover_recorded_by_email, handover_recorded_at, created_at, updated_at';
+
+export async function fetchMyClaims(uid: string): Promise<ClaimItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('claims')
+    .select(CLAIM_COLUMNS)
+    .eq('claimant_id', uid)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map(mapClaimRow);
+}
+
+export async function fetchAllClaimsAdmin(): Promise<ClaimItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('claims')
+    .select(CLAIM_COLUMNS)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map(mapClaimRow);
+}
+
+export async function fetchAdminAuditLogsAdmin(): Promise<AdminAuditLogItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('admin_audit_logs')
+    .select(
+      'id, actor_email, action_type, target_type, target_id, previous_status, new_status, note, handover_date, created_at'
+    )
+    .order('created_at', { ascending: false })
+    .limit(40);
+
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map((row) => ({
+    id: Number(row.id ?? 0),
+    actorEmail: String(row.actor_email ?? ''),
+    actionType:
+      (row.action_type as AdminAuditLogItem['actionType']) ?? 'REPORT_MODERATED',
+    targetType: (row.target_type as 'report' | 'claim') ?? 'report',
+    targetId: String(row.target_id ?? ''),
+    previousStatus:
+      typeof row.previous_status === 'string' && row.previous_status
+        ? row.previous_status
+        : undefined,
+    newStatus: String(row.new_status ?? ''),
+    note: typeof row.note === 'string' && row.note ? row.note : undefined,
+    handoverDate:
+      typeof row.handover_date === 'string' && row.handover_date
+        ? row.handover_date
+        : undefined,
+    createdAtMs: toMs(row.created_at),
+  }));
+}
+
+export async function submitClaim(
+  report: ReportItem,
+  evidence: string,
+  lastSeenContext: string,
+  profile: UserProfile
+): Promise<ClaimItem> {
+  if (report.type !== 'Found') {
+    throw new Error('Only found-item reports are eligible for ownership claims.');
+  }
+
+  const client = requireSupabaseClient();
+  const claimId = generateSafeId('clm');
+  const claimCode = generateClaimCode();
+  const cleanEvidence = clampString(evidence, BLUEPRINT_LIMITS.MAX_EVIDENCE_LENGTH);
+  const cleanContext = clampString(lastSeenContext, BLUEPRINT_LIMITS.MAX_LAST_SEEN_LENGTH);
+
+  const { data, error } = await client
+    .from('claims')
+    .insert({
+      id: claimId,
+      claim_code: claimCode,
+      report_id: report.id,
+      report_title: clampString(report.title, BLUEPRINT_LIMITS.MAX_TITLE_LENGTH),
+      report_type: 'Found',
+      case_code: report.caseCode,
+      claimant_id: profile.uid,
+      claimant_name: clampString(
+        profile.displayName,
+        BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
+      ),
+      claimant_email: clampString(profile.email, BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH),
+      evidence: cleanEvidence,
+      last_seen_context: cleanContext || null,
+      status: 'Pending Review',
+    })
+    .select(CLAIM_COLUMNS)
+    .single();
+
+  if (error || !data) {
+    throw error || new Error('Failed to submit claim.');
+  }
+
+  return mapClaimRow(data as Record<string, unknown>);
+}
+
+export async function resubmitClaimEvidence(
+  claimId: string,
+  evidence: string,
+  lastSeenContext: string
+): Promise<void> {
+  const client = requireSupabaseClient();
+  const cleanEvidence = clampString(evidence, BLUEPRINT_LIMITS.MAX_EVIDENCE_LENGTH);
+  const cleanContext = clampString(lastSeenContext, BLUEPRINT_LIMITS.MAX_LAST_SEEN_LENGTH);
+
+  const { error } = await client
+    .from('claims')
+    .update({
+      evidence: cleanEvidence,
+      last_seen_context: cleanContext || null,
+      status: 'Pending Review',
+    })
+    .eq('id', claimId);
+
+  if (error) throw error;
+}
+
+export async function moderateClaimAdmin(
+  claimId: string,
+  reportId: string,
+  nextStatus: ClaimStatus,
+  adminNote?: string,
+  handoverDate?: string,
+  adminProfile?: UserProfile
+): Promise<void> {
+  const client = requireSupabaseClient();
+  const nowIso = new Date().toISOString();
+
+  const claimUpdate: Record<string, unknown> = {
+    status: nextStatus,
+    reviewed_by: adminProfile?.uid ?? null,
+    reviewed_by_email: adminProfile?.email ?? null,
+    reviewed_at: nowIso,
+  };
+
+  if (adminNote !== undefined) {
+    claimUpdate.admin_note = clampString(
+      adminNote,
+      BLUEPRINT_LIMITS.MAX_ADMIN_NOTE_LENGTH
+    );
+  }
+  if (handoverDate !== undefined && handoverDate.trim()) {
+    claimUpdate.handover_date = clampString(
+      handoverDate,
+      BLUEPRINT_LIMITS.MAX_INCIDENT_DATE_LENGTH
+    );
+  }
+  if (nextStatus === 'Completed') {
+    claimUpdate.handover_recorded_by = adminProfile?.uid ?? null;
+    claimUpdate.handover_recorded_by_email = adminProfile?.email ?? null;
+    claimUpdate.handover_recorded_at = nowIso;
+  }
+
+  const { error: claimError } = await client
+    .from('claims')
+    .update(claimUpdate)
+    .eq('id', claimId);
+
+  if (claimError) throw claimError;
+
+  if (nextStatus === 'Completed') {
+    const reportPatch: Record<string, unknown> = {
+      status: 'Resolved',
+      reviewed_by: adminProfile?.uid ?? null,
+      reviewed_by_email: adminProfile?.email ?? null,
+      reviewed_at: nowIso,
+      resolved_by: adminProfile?.uid ?? null,
+      resolved_by_email: adminProfile?.email ?? null,
+      resolved_at: nowIso,
+    };
+    if (handoverDate && handoverDate.trim()) {
+      reportPatch.handover_date = clampString(
+        handoverDate,
+        BLUEPRINT_LIMITS.MAX_INCIDENT_DATE_LENGTH
+      );
+    }
+    const { error: reportError } = await client
+      .from('reports')
+      .update(reportPatch)
+      .eq('id', reportId);
+    if (reportError) throw reportError;
+  } else if (nextStatus === 'Approved') {
+    const { error: reportError } = await client
+      .from('reports')
+      .update({
+        status: 'Claim Submitted',
+        reviewed_by: adminProfile?.uid ?? null,
+        reviewed_by_email: adminProfile?.email ?? null,
+        reviewed_at: nowIso,
+      })
+      .eq('id', reportId);
+    if (reportError) throw reportError;
+  } else if (nextStatus === 'Rejected') {
+    const { error: reportError } = await client
+      .from('reports')
+      .update({
+        status: 'Active',
+        reviewed_by: adminProfile?.uid ?? null,
+        reviewed_by_email: adminProfile?.email ?? null,
+        reviewed_at: nowIso,
+      })
+      .eq('id', reportId);
+    if (reportError) throw reportError;
+  }
+}

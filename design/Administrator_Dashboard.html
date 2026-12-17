@@ -1,0 +1,372 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administrator Dashboard — UNG Find (0.1.0-alpha)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="556025ed69c175d5===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-blue': '#005B8D',
+        'sky-tint': '#CDE5FF',
+        'light-primary': '#004369',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#005B8D',
+        'light-on-primary-container': '#A1D1FF',
+        'light-secondary': '#5D5B7D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAD6FE',
+        'light-on-secondary-container': '#5E5B7E',
+        'light-tertiary': '#633300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#844703',
+        'light-on-tertiary-container': '#FFBF8D',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B23',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D8D9E5',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FE',
+        'light-surface-container': '#ECEDF9',
+        'light-surface-container-high': '#E7E7F3',
+        'light-surface-container-highest': '#E1E2ED',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#DDE3EC',
+        'light-on-surface-variant': '#41474F',
+        'light-outline': '#717880',
+        'light-outline-variant': '#C0C7D0',
+        'light-inverse-surface': '#2E3039',
+        'light-inverse-on-surface': '#EFF0FC',
+        'light-inverse-primary': '#95CCFF',
+        'dark-primary': '#95CCFF',
+        'dark-on-primary': '#003352',
+        'dark-primary-container': '#005B8D',
+        'dark-on-primary-container': '#A1D1FF',
+        'dark-secondary': '#C6C2EA',
+        'dark-on-secondary': '#2F2D4C',
+        'dark-secondary-container': '#4A4869',
+        'dark-on-secondary-container': '#BCB8DF',
+        'dark-tertiary': '#FFB77C',
+        'dark-on-tertiary': '#4D2600',
+        'dark-tertiary-container': '#844703',
+        'dark-on-tertiary-container': '#FFBF8D',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131B',
+        'dark-on-background': '#E1E2ED',
+        'dark-surface': '#11131B',
+        'dark-surface-dim': '#11131B',
+        'dark-surface-bright': '#363942',
+        'dark-surface-container-lowest': '#0B0E16',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D1F28',
+        'dark-surface-container-high': '#272A32',
+        'dark-surface-container-highest': '#32343D',
+        'dark-on-surface': '#E1E2ED',
+        'dark-surface-variant': '#41474F',
+        'dark-on-surface-variant': '#C0C7D0',
+        'dark-outline': '#8B919A',
+        'dark-outline-variant': '#41474F',
+        'dark-inverse-surface': '#E1E2ED',
+        'dark-inverse-on-surface': '#2E3039',
+        'dark-inverse-primary': '#156395',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&amp;family=Source+Code+Pro:wght@500&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col justify-between pb-20 md:pb-0">
+    <!-- Staff Admin Header -->
+    <header class="sticky top-0 z-40 w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
+      <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <a href="../home/HomeDashboard.html" class="flex items-center gap-gutter-sm shrink-0">
+            <div class="w-9 h-9 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0" aria-hidden="true">
+              <span class="material-symbols-outlined text-[20px]">admin_panel_settings</span>
+            </div>
+            <span class="font-headline text-headline-sm text-light-on-surface whitespace-nowrap">UNG Find Admin</span>
+          </a>
+          <span role="status" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap">0.1.0-alpha</span>
+          <span role="status" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm whitespace-nowrap">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">science</span>
+            <span>Prototype · Staff View</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <a href="../home/HomeDashboard.html" class="font-body text-label-md text-light-primary hover:underline whitespace-nowrap">Exit to Public App</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-lg sm:py-gutter-xl flex flex-col gap-gutter-xl">
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 class="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">Administrator Dashboard</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant">
+            Verify private ownership evidence, moderate reports, and record item handovers. Staff permissions are simulated in this prototype.
+          </p>
+        </div>
+      </div>
+
+      <!-- Overview Cards -->
+      <section aria-label="Administrator overview" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-lg flex flex-col gap-1">
+          <span class="font-body text-body-sm text-light-on-surface-variant">Reports awaiting review</span>
+          <span class="font-headline text-headline-lg text-light-on-surface tabular-nums">4</span>
+        </article>
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-lg flex flex-col gap-1">
+          <span class="font-body text-body-sm text-light-on-surface-variant">Active reports</span>
+          <span class="font-headline text-headline-lg text-light-on-surface tabular-nums">23</span>
+        </article>
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-lg flex flex-col gap-1">
+          <span class="font-body text-body-sm text-light-on-surface-variant">Pending claims</span>
+          <span class="font-headline text-headline-lg text-light-primary tabular-nums">6</span>
+        </article>
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-gutter-lg flex flex-col gap-1">
+          <span class="font-body text-body-sm text-light-on-surface-variant">Completed handovers</span>
+          <span id="admin-completed-count" class="font-headline text-headline-lg text-light-on-surface tabular-nums">27</span>
+        </article>
+      </section>
+
+      <!-- Filters & Queue -->
+      <section class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
+        <div class="p-gutter-md sm:p-gutter-lg border-b border-light-outline-variant/50 flex flex-wrap items-center justify-between gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-light-on-surface">Claims &amp; Reports Review Queue</h2>
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <select id="admin-filter-status" aria-label="Filter by status" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 px-3">
+              <option value>All statuses</option>
+              <option value="Pending Review">Pending Review</option>
+              <option value="More Information Needed">More Information Needed</option>
+              <option value="Approved">Approved</option>
+              <option value="Completed">Completed</option>
+            </select>
+            <select id="admin-filter-type" aria-label="Filter by type" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 px-3">
+              <option value>All types</option>
+              <option value="Found">Found</option>
+              <option value="Lost">Lost</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-light-outline-variant/50 bg-light-surface-container-low text-light-on-surface-variant font-body text-label-sm">
+                <th class="py-3 px-4">Case / Item</th>
+                <th class="py-3 px-4">Type</th>
+                <th class="py-3 px-4">Submitted</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-variant/40 font-body text-body-sm">
+              <tr class="admin-row" data-status="Pending Review" data-type="Found">
+                <td class="py-3.5 px-4">
+                  <div class="font-semibold text-light-on-surface">Navy Canvas Backpack</div>
+                  <div class="font-mono text-mono-sm text-light-on-surface-variant">Claim #CLM-104 · Siti Rahma</div>
+                </td>
+                <td class="py-3.5 px-4">Found</td>
+                <td class="py-3.5 px-4 tabular-nums">Dec 15, 2026</td>
+                <td class="py-3.5 px-4">
+                  <span id="row1-status" class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm">Pending Review</span>
+                </td>
+                <td class="py-3.5 px-4 text-right">
+                  <button type="button" class="open-review-btn px-3.5 py-1.5 rounded-md bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container">Review Evidence</button>
+                </td>
+              </tr>
+
+              <tr class="admin-row" data-status="More Information Needed" data-type="Found">
+                <td class="py-3.5 px-4">
+                  <div class="font-semibold text-light-on-surface">Wireless Earbuds Case</div>
+                  <div class="font-mono text-mono-sm text-light-on-surface-variant">Claim #CLM-098 · Rizal Moha</div>
+                </td>
+                <td class="py-3.5 px-4">Found</td>
+                <td class="py-3.5 px-4 tabular-nums">Dec 12, 2026</td>
+                <td class="py-3.5 px-4">
+                  <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-primary font-body text-label-sm">More Information Needed</span>
+                </td>
+                <td class="py-3.5 px-4 text-right">
+                  <button type="button" class="open-review-btn px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm hover:bg-light-surface-container-low">Review Evidence</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="w-full py-gutter-md px-gutter-md sm:px-gutter-lg border-t border-light-outline-variant/40 bg-light-surface-container-lowest">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-gutter-sm text-light-on-surface-variant">
+        <span class="font-body text-body-sm">UNG Find · 0.1.0-alpha · Prototype — simulated staff permissions</span>
+        <span class="font-body text-body-sm">Universitas Negeri Gorontalo</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Admin Private Evidence & Handover Modal -->
+  <div id="admin-review-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title" hidden class="fixed inset-0 z-50 flex items-center justify-center p-gutter-md bg-light-on-surface/40">
+    <div class="w-full max-w-xl rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-xl flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-gutter-md">
+        <div>
+          <span class="font-body text-label-sm text-light-primary uppercase tracking-wider">Restricted Staff Review</span>
+          <h2 id="admin-modal-title" class="font-headline text-headline-md text-light-on-surface">Navy Canvas Backpack · Claim #CLM-104</h2>
+        </div>
+        <button id="close-admin-modal" type="button" aria-label="Close review" class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+
+      <!-- Private Evidence Comparison -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <div class="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 p-gutter-md flex flex-col gap-1">
+          <span class="font-body text-label-sm text-light-primary inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">lock</span>Found-item private notes</span>
+          <p class="font-body text-body-sm text-light-on-surface">Contains a blue Casio scientific calculator, Gorontalo keychain, and notebook marked “S.R.”.</p>
+        </div>
+        <div class="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 p-gutter-md flex flex-col gap-1">
+          <span class="font-body text-label-sm text-light-primary inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">fact_check</span>Claimant private evidence</span>
+          <p class="font-body text-body-sm text-light-on-surface">“Blue Casio fx-991EX calculator inside front pocket, wooden Gorontalo keychain, initials S.R. on notebook.”</p>
+        </div>
+      </div>
+
+      <!-- Moderation Actions -->
+      <div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/40">
+        <button id="btn-approve-claim" type="button" class="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-md">Approve Claim</button>
+        <button id="btn-more-info" type="button" class="px-4 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md">Request More Info</button>
+        <button id="btn-reject-claim" type="button" class="px-4 py-2 rounded-md border border-light-error/40 text-light-error font-body text-label-md">Reject</button>
+      </div>
+
+      <!-- Handover Confirmation Flow -->
+      <div id="handover-section" class="rounded-lg bg-light-surface-container-low border border-light-primary/30 p-gutter-md flex flex-col gap-gutter-sm">
+        <h3 class="font-headline text-headline-sm text-light-on-surface">Record Handover</h3>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Confirm the handover date after verifying the claimant’s UNG student/staff ID in person.</p>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm">
+          <input id="handover-date" type="date" value="2026-12-16" aria-label="Handover date" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2">
+          <button id="btn-confirm-handover" type="button" class="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-md">Confirm Handover &amp; Mark Resolved</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const modal = document.getElementById('admin-review-modal');
+      const closeBtn = document.getElementById('close-admin-modal');
+      const rowStatus = document.getElementById('row1-status');
+      const completedCount = document.getElementById('admin-completed-count');
+
+      document.querySelectorAll('.open-review-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { modal.hidden = false; });
+      });
+      closeBtn.addEventListener('click', function () { modal.hidden = true; });
+
+      document.getElementById('btn-approve-claim').addEventListener('click', function () {
+        rowStatus.textContent = 'Approved';
+        modal.hidden = true;
+      });
+      document.getElementById('btn-more-info').addEventListener('click', function () {
+        rowStatus.textContent = 'More Information Needed';
+        modal.hidden = true;
+      });
+      document.getElementById('btn-reject-claim').addEventListener('click', function () {
+        rowStatus.textContent = 'Rejected';
+        modal.hidden = true;
+      });
+      document.getElementById('btn-confirm-handover').addEventListener('click', function () {
+        rowStatus.textContent = 'Completed';
+        completedCount.textContent = '28';
+        modal.hidden = true;
+      });
+
+      const fStatus = document.getElementById('admin-filter-status');
+      const fType = document.getElementById('admin-filter-type');
+      function filterAdmin() {
+        document.querySelectorAll('.admin-row').forEach(function (r) {
+          const okS = !fStatus.value || r.dataset.status === fStatus.value;
+          const okT = !fType.value || r.dataset.type === fType.value;
+          r.hidden = !(okS && okT);
+        });
+      }
+      fStatus.addEventListener('change', filterAdmin);
+      fType.addEventListener('change', filterAdmin);
+    })();
+  </script>
+
+
+</body></html>
