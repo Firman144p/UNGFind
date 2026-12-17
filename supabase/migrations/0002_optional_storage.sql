@@ -7,14 +7,14 @@ VALUES (
   'report-photos',
   'report-photos',
   false,
-  5242880,
-  ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+  1048576,
+  ARRAY['image/webp']
 )
 ON CONFLICT (id) DO UPDATE
 SET
   public = false,
-  file_size_limit = 5242880,
-  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  file_size_limit = 1048576,
+  allowed_mime_types = ARRAY['image/webp'];
 
 DROP POLICY IF EXISTS "UNG users read photos for viewable reports" ON storage.objects;
 CREATE POLICY "UNG users read photos for viewable reports"
@@ -64,3 +64,4 @@ CREATE POLICY "Owner or admin can delete report photos"
       OR public.is_ung_admin()
     )
   );
+

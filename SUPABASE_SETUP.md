@@ -18,8 +18,8 @@ Add the following variables to your local `.env` (or your hosting environment se
 VITE_SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
 VITE_SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_PUBLIC_KEY"
 
-# Optional photo uploads (leave "false" until Step 6 is completed)
-VITE_ENABLE_SUPABASE_STORAGE="false"
+# Optional photo uploads (set to "true" after Step 6)
+VITE_ENABLE_SUPABASE_STORAGE="true"
 VITE_SUPABASE_STORAGE_BUCKET="report-photos"
 ```
 
@@ -78,10 +78,10 @@ If no administrator accounts are added, the Administrator Dashboard remains unav
 
 All reporting and claiming flows work without Supabase Storage. If you want to enable optional photo attachments:
 
-1. Run `supabase/migrations/0002_optional_storage.sql` in the **Supabase SQL Editor** to create the **private** `report-photos` bucket (5 MB limit, JPG/PNG/WebP/GIF only) and attach RLS policies on `storage.objects`.
-2. Set `VITE_ENABLE_SUPABASE_STORAGE="true"` and rebuild/restart the app.
+1. For a new setup, run `supabase/migrations/0002_optional_storage.sql` in the **Supabase SQL Editor**. If migration 0002 was already applied, run `supabase/migrations/0003_limit_report_photo_size.sql` to update the existing bucket. The bucket remains private and accepts compressed WebP images up to 1 MiB.
+2. Set `VITE_ENABLE_SUPABASE_STORAGE="true"` and rebuild/redeploy the app.
 
-Because `report-photos` is private (`public = false`), the app uploads photos under `reports/<user_id>/<report_id>/<file>` and generates short-lived signed URLs for verified UNG users.
+The app compresses JPG, PNG, and WebP photos on the user's device, scales large images down, and uploads WebP files under `reports/<user_id>/<report_id>/`. The private bucket (`public = false`) only returns short-lived signed URLs to authorized users. The 1 MiB per-file cap helps conserve storage; total Supabase project storage is still subject to its plan quota.
 
 ## 7. Deploy to Netlify
 
@@ -112,4 +112,5 @@ After Netlify assigns your domain (e.g., `https://ung-find.netlify.app`):
 3. Add to **Redirect URLs**:
    - `https://<YOUR-NETLIFY-SITE>.netlify.app/**`
    - `https://*--<YOUR-NETLIFY-SITE>.netlify.app/**` (optional, for Netlify Deploy Previews)
+
 

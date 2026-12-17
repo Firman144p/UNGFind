@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import ungLogo from '../assets/images/logo-ung.jpg';
 import {
   AFFILIATION_OPTIONS,
   APP_VERSION,
@@ -89,12 +90,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={() => onNavigate('home')}
               className="flex items-center gap-2.5 shrink-0 text-left focus-visible:outline-2 focus-visible:outline-light-primary rounded-md"
             >
-              <div
-                className="w-9 h-9 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                <span className="material-symbols-outlined text-[20px]">travel_explore</span>
-              </div>
+              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0" />
               <span className="font-headline text-headline-sm text-light-on-surface whitespace-nowrap shrink-0">
                 UNG Find
               </span>
@@ -398,3 +394,4 @@ export const AppShell: React.FC<AppShellProps> = ({
     </div>
   );
 };
+

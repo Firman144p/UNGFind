@@ -122,6 +122,43 @@ export interface UploadedPhotoResult {
   signedUrl?: string;
 }
 
+async function compressPhoto(file: File): Promise<Blob> {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new StorageUploadError('Unsupported image format. Choose a JPG, PNG, or WebP photo.');
+  }
+
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new StorageUploadError('This image could not be opened. Choose another JPG, PNG, or WebP photo.');
+  }
+
+  try {
+    const maxSide = 1440;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new StorageUploadError('Image compression is unavailable in this browser.');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    for (const quality of [0.82, 0.72, 0.62, 0.52, 0.42]) {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/webp', quality)
+      );
+      if (blob?.type === 'image/webp' && blob.size <= BLUEPRINT_LIMITS.MAX_PHOTO_BYTES) {
+        return blob;
+      }
+    }
+    throw new StorageUploadError('This image is still larger than 1 MB after compression. Choose a simpler or smaller photo.');
+  } finally {
+    bitmap.close();
+  }
+}
+
 export async function uploadReportPhoto(
   file: File,
   userId: string,
@@ -133,26 +170,15 @@ export async function uploadReportPhoto(
     );
   }
 
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-  if (!allowedTypes.includes(file.type)) {
-    throw new StorageUploadError(
-      'Unsupported image format. Please select a JPG, PNG, WebP, or GIF image.'
-    );
-  }
-  if (file.size > BLUEPRINT_LIMITS.MAX_PHOTO_BYTES) {
-    throw new StorageUploadError(
-      'Image file exceeds the 5 MB limit. Please choose a smaller photo.'
-    );
-  }
-
-  const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  const compressed = await compressPhoto(file);
+  const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '')}.webp`;
   const objectPath = `reports/${userId}/${reportId}/${cleanFileName}`;
 
   const uploadTask = async (): Promise<UploadedPhotoResult> => {
     const { data, error } = await supabase.storage
       .from(SUPABASE_STORAGE_BUCKET)
-      .upload(objectPath, file, {
-        contentType: file.type,
+      .upload(objectPath, compressed, {
+        contentType: 'image/webp',
         upsert: false,
       });
 
@@ -224,3 +250,4 @@ export async function resolveStorageUrls(paths: string[]): Promise<Record<string
     return {};
   }
 }
+

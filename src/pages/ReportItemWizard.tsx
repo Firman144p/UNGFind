@@ -69,12 +69,8 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
     setStorageWarning(null);
     setValidationError(null);
 
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-      setValidationError('Please choose a valid image file (JPG, PNG, WebP, or GIF).');
-      return;
-    }
-    if (file.size > BLUEPRINT_LIMITS.MAX_PHOTO_BYTES) {
-      setValidationError('Photo exceeds the 5 MB limit. Please select a smaller image.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setValidationError('Please choose a valid image file (JPG, PNG, or WebP).');
       return;
     }
 
@@ -521,13 +517,13 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                           Upload a reference photo (optional)
                         </span>
                         <span className="font-body text-body-sm text-light-on-surface-variant">
-                          JPG, PNG, or WebP up to 5 MB. Avoid photos revealing IDs or private verification details.
+                          JPG, PNG, or WebP. Photos are compressed on your device and must fit within 1 MB. Avoid photos revealing IDs or private verification details.
                         </span>
                       </>
                     )}
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      accept="image/jpeg,image/png,image/webp"
                       onChange={handlePhotoChange}
                       className="sr-only"
                     />
@@ -737,3 +733,4 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
     </main>
   );
 };
+

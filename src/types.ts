@@ -47,7 +47,7 @@ export const BLUEPRINT_LIMITS = {
   MAX_ADMIN_NOTE_LENGTH: 1000,
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   CODE_PATTERN: /^[A-Z0-9-]+$/,
-  MAX_PHOTO_BYTES: 5 * 1024 * 1024,
+  MAX_PHOTO_BYTES: 1 * 1024 * 1024,
 } as const;
 
 export const ALLOWED_CAMPUS_DOMAIN = 'ung.ac.id';
@@ -172,3 +172,4 @@ export interface AdminAuditLogItem {
   handoverDate?: string;
   createdAtMs: number;
 }
+
