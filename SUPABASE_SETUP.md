@@ -83,6 +83,10 @@ All reporting and claiming flows work without Supabase Storage. If you want to e
 
 The app compresses JPG, PNG, and WebP photos on the user's device, scales large images down, and uploads WebP files under `reports/<user_id>/<report_id>/`. The private bucket (`public = false`) only returns short-lived signed URLs to authorized users. The 1 MiB per-file cap helps conserve storage; total Supabase project storage is still subject to its plan quota.
 
+## 6.1 Share Pending Reports with the UNG Community
+
+By default, reports awaiting review are visible only to their reporter and administrators. To let signed-in, verified UNG accounts see the public report summary and photo while it is marked **Pending Review**, run `supabase/migrations/0004_share_pending_report_summaries.sql`. Rejected reports, reports needing more information, reporter contact details, and private verification notes remain restricted. Reports continue to require administrator review before claims can be submitted.
+
 ## 7. Deploy to Netlify
 
 This project includes `netlify.toml` and `public/_redirects` configured for static Vite SPA hosting (`npm run build` → `dist/`).

@@ -40,7 +40,8 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
       reports.filter(
         (r) =>
           !r.isDemo &&
-          (r.status === 'Active' ||
+          (r.status === 'Pending Review' ||
+            r.status === 'Active' ||
             r.status === 'Claim Submitted' ||
             r.status === 'Resolved')
       ),
@@ -149,7 +150,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               {showDemoCatalog && <DemoTag />}
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Search and filter published lost and found item notices across UNG campuses.
+              Search lost and found notices shared by verified UNG users across campuses.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -247,6 +248,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               className="w-full py-2.5 px-3 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             >
               <option value="">All statuses</option>
+              <option value="Pending Review">Pending Review</option>
               <option value="Active">Active</option>
               <option value="Claim Submitted">Claim Submitted</option>
               <option value="Resolved">Resolved</option>
@@ -362,12 +364,12 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               <h2 className="font-headline text-headline-sm text-light-on-surface">
                 {hasActiveFilters
                   ? 'No matching reports found'
-                  : 'No published reports yet'}
+                  : 'No reports yet'}
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 {hasActiveFilters
                   ? 'Try broadening your search keyword or clearing one or more active filters.'
-                  : 'Once UNG community reports are published by an administrator, they will appear here.'}
+                  : 'Reports awaiting review are marked Pending Review. Rejected reports and private verification details remain hidden from other users.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -470,3 +472,4 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
     </main>
   );
 };
+

@@ -339,7 +339,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant max-w-md">
               Case <span className="font-mono text-mono-sm text-light-on-surface">#{createdReport.caseCode}</span> has been saved and marked{' '}
-              <span className="font-semibold text-light-on-surface">Pending Review</span>. An authorized administrator will publish it once reviewed.
+              <span className="font-semibold text-light-on-surface">Pending Review</span>. UNG users can see the report while an authorized administrator reviews it. Private verification details stay restricted.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button

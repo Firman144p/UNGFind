@@ -272,7 +272,7 @@ export async function fetchPublicReports(): Promise<ReportItem[]> {
   const { data, error } = await client
     .from('reports')
     .select(PUBLIC_REPORT_COLUMNS)
-    .in('status', ['Active', 'Claim Submitted', 'Resolved'])
+    .in('status', ['Pending Review', 'Active', 'Claim Submitted', 'Resolved'])
     .order('created_at', { ascending: false })
     .limit(100);
 
@@ -734,3 +734,4 @@ export async function moderateClaimAdmin(
     if (reportError) throw reportError;
   }
 }
+

@@ -37,7 +37,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
   const firstName = (user.displayName || 'Member').split(' ')[0];
   const publicReports = reports.filter(
-    (r) => !r.isDemo && (r.status === 'Active' || r.status === 'Claim Submitted' || r.status === 'Resolved')
+    (r) => !r.isDemo && (r.status === 'Pending Review' || r.status === 'Active' || r.status === 'Claim Submitted' || r.status === 'Resolved')
   );
   const activeLostCount = publicReports.filter(
     (r) => r.type === 'Lost' && (r.status === 'Active' || r.status === 'Claim Submitted')
@@ -232,7 +232,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </div>
             <div className="flex flex-col gap-1 max-w-md">
               <h3 className="font-headline text-headline-sm text-light-on-surface">
-                No published campus reports yet
+                No campus reports yet
               </h3>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 When students, lecturers, or staff submit lost or found item notices and an administrator publishes them, they will appear here.
@@ -385,3 +385,4 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     </main>
   );
 };
+
