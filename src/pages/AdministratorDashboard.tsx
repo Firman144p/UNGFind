@@ -1,20 +1,30 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatReadableError } from '../supabase';
 import {
   AdminAuditLogItem,
   AppRoute,
   BLUEPRINT_LIMITS,
+  CHAT_ROOMS,
   CLAIM_STATUS_LABELS,
+  ChatMessageItem,
   ClaimItem,
   ClaimStatus,
   REPORT_STATUS_LABELS,
   REPORT_TYPE_LABELS,
+  ReportCommentItem,
   ReportItem,
   ReportPrivateDetails,
   ReportStatus,
   UserProfile,
   getCategoryLabel,
 } from '../types';
+import {
+  deleteChatMessage,
+  deleteReportComment,
+  fetchAllChatMessagesAdmin,
+  fetchAllCommentsAdmin,
+  isChatSchemaMissingError,
+} from '../services/chatService';
 import { ClaimStatusTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 
 interface AdministratorDashboardProps {
@@ -37,6 +47,15 @@ interface AdministratorDashboardProps {
     adminNote?: string,
     handoverDate?: string
   ) => Promise<void>;
+  onDeleteReport: (reportId: string) => Promise<void>;
+  onDeleteClaim: (claimId: string) => Promise<void>;
+}
+
+interface PendingDeleteTarget {
+  kind: 'report' | 'claim' | 'chat' | 'comment';
+  id: string;
+  label: string;
+  detail?: string;
 }
 
 function formatDateMs(ms: number): string {
@@ -58,6 +77,7 @@ function formatDateTimeMs(ms: number): string {
 }
 
 function formatAuditStatus(targetType: 'report' | 'claim', status: string): string {
+  if (status === 'Deleted') return 'Dihapus';
   if (targetType === 'claim') {
     return CLAIM_STATUS_LABELS[status as ClaimStatus] || status;
   }
@@ -73,8 +93,12 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   onNavigate,
   onUpdateReportStatus,
   onModerateClaim,
+  onDeleteReport,
+  onDeleteClaim,
 }) => {
-  const [activeTab, setActiveTab] = useState<'reports' | 'claims' | 'audit'>('reports');
+  const [activeTab, setActiveTab] = useState<'reports' | 'claims' | 'community' | 'audit'>(
+    'reports'
+  );
 
   const [claimStatusFilter, setClaimStatusFilter] = useState('');
   const [activeClaim, setActiveClaim] = useState<ClaimItem | null>(null);
@@ -92,9 +116,46 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
     new Date().toISOString().slice(0, 10)
   );
 
+  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
+  const [reportComments, setReportComments] = useState<ReportCommentItem[]>([]);
+  const [loadingCommunity, setLoadingCommunity] = useState(false);
+  const [communityLoaded, setCommunityLoaded] = useState(false);
+  const [communitySchemaMissing, setCommunitySchemaMissing] = useState(false);
+  const [communityError, setCommunityError] = useState<string | null>(null);
+
+  const [pendingDelete, setPendingDelete] = useState<PendingDeleteTarget | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const loadCommunityData = useCallback(async () => {
+    setLoadingCommunity(true);
+    setCommunityError(null);
+    setCommunitySchemaMissing(false);
+    try {
+      const [msgs, cmts] = await Promise.all([
+        fetchAllChatMessagesAdmin(80),
+        fetchAllCommentsAdmin(80),
+      ]);
+      setChatMessages(msgs);
+      setReportComments(cmts);
+      setCommunityLoaded(true);
+    } catch (err) {
+      if (isChatSchemaMissingError(err)) {
+        setCommunitySchemaMissing(true);
+      } else {
+        setCommunityError(formatReadableError(err));
+      }
+    } finally {
+      setLoadingCommunity(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user.role === 'admin' && activeTab === 'community' && !communityLoaded && !loadingCommunity) {
+      void loadCommunityData();
+    }
+  }, [activeTab, communityLoaded, loadCommunityData, loadingCommunity, user.role]);
 
   const pendingReportsCount = useMemo(
     () =>
@@ -256,6 +317,79 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
     }
   };
 
+  const handleQuickApproveReport = async (rep: ReportItem) => {
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      await onUpdateReportStatus(
+        rep.id,
+        'Active',
+        rep.adminNote?.trim() || 'Telah ditinjau dan disetujui oleh administrator.'
+      );
+      setFeedback(`Laporan #${rep.caseCode} berhasil di-ACC dan dipublikasikan.`);
+    } catch (err) {
+      setFeedback(null);
+      setActionError(formatReadableError(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleQuickApproveClaim = async (claim: ClaimItem) => {
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      await onModerateClaim(
+        claim.id,
+        claim.reportId,
+        'Approved',
+        claim.adminNote?.trim() ||
+          'Bukti kepemilikan telah diverifikasi dan disetujui administrator.'
+      );
+      setFeedback(`Klaim #${claim.claimCode} berhasil di-ACC.`);
+    } catch (err) {
+      setFeedback(null);
+      setActionError(formatReadableError(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      if (pendingDelete.kind === 'report') {
+        await onDeleteReport(pendingDelete.id);
+        if (activeReport?.id === pendingDelete.id) setActiveReport(null);
+        setFeedback(`Laporan "${pendingDelete.label}" telah dihapus.`);
+      } else if (pendingDelete.kind === 'claim') {
+        await onDeleteClaim(pendingDelete.id);
+        if (activeClaim?.id === pendingDelete.id) setActiveClaim(null);
+        setFeedback(`Klaim "${pendingDelete.label}" telah dihapus.`);
+      } else if (pendingDelete.kind === 'chat') {
+        await deleteChatMessage(pendingDelete.id);
+        setChatMessages((prev) => prev.filter((m) => m.id !== pendingDelete.id));
+        setFeedback('Pesan room chat berhasil dihapus.');
+      } else if (pendingDelete.kind === 'comment') {
+        await deleteReportComment(pendingDelete.id);
+        setReportComments((prev) => prev.filter((c) => c.id !== pendingDelete.id));
+        setFeedback('Komentar laporan berhasil dihapus.');
+      }
+      setPendingDelete(null);
+    } catch (err) {
+      setActionError(formatReadableError(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const roomLabelMap = new Map(CHAT_ROOMS.map((room) => [room.id, room.label]));
+  const reportTitleMap = new Map(
+    reports.map((rep) => [rep.id, `${rep.title} (#${rep.caseCode})`])
+  );
+
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -290,6 +424,22 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             type="button"
             onClick={() => setFeedback(null)}
             className="font-body text-label-sm text-light-primary hover:underline"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
+      {actionError && !activeReport && !activeClaim && !pendingDelete && (
+        <div
+          role="alert"
+          className="rounded-lg bg-light-error-container/50 border border-light-error/30 px-4 py-3 flex items-center justify-between gap-3"
+        >
+          <span className="font-body text-body-sm text-light-error">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="font-body text-label-sm text-light-error hover:underline"
           >
             Tutup
           </button>
@@ -367,6 +517,20 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
           }`}
         >
           Klaim &amp; Serah Terima ({claims.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'community'}
+          onClick={() => setActiveTab('community')}
+          className={`px-4 py-2 rounded-md font-body text-label-md transition-colors whitespace-nowrap ${
+            activeTab === 'community'
+              ? 'bg-light-surface-container-lowest text-light-primary shadow-sm'
+              : 'text-light-on-surface-variant hover:text-light-on-surface'
+          }`}
+        >
+          Chat &amp; Komentar
+          {communityLoaded ? ` (${chatMessages.length + reportComments.length})` : ''}
         </button>
         <button
           type="button"
@@ -466,17 +630,56 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openReportReview(rep)}
-                          className={`px-3.5 py-1.5 min-h-[38px] rounded-md font-body text-label-sm whitespace-nowrap transition-colors ${
-                            rep.status === 'Pending Review'
-                              ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
-                              : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
-                          }`}
-                        >
-                          Tinjau Laporan
-                        </button>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          {(rep.status === 'Pending Review' ||
+                            rep.status === 'More Information Needed') && (
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleQuickApproveReport(rep)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-md bg-light-primary text-light-on-primary font-body text-label-sm whitespace-nowrap hover:bg-light-primary-container disabled:opacity-60"
+                            >
+                              <span
+                                className="material-symbols-outlined text-[16px]"
+                                aria-hidden="true"
+                              >
+                                check_circle
+                              </span>
+                              ACC
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openReportReview(rep)}
+                            className="px-3 py-1.5 min-h-[38px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm whitespace-nowrap hover:bg-light-surface-container-low"
+                          >
+                            Tinjau
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => {
+                              setActionError(null);
+                              setPendingDelete({
+                                kind: 'report',
+                                id: rep.id,
+                                label: `${rep.title} (#${rep.caseCode})`,
+                                detail:
+                                  'Menghapus laporan juga akan menghapus detail privat, komentar, dan klaim yang terkait secara permanen.',
+                              });
+                            }}
+                            aria-label={`Hapus laporan ${rep.title}`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-md border border-light-error/40 text-light-error font-body text-label-sm whitespace-nowrap hover:bg-light-error-container/30 disabled:opacity-60"
+                          >
+                            <span
+                              className="material-symbols-outlined text-[16px]"
+                              aria-hidden="true"
+                            >
+                              delete
+                            </span>
+                            Hapus
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -561,17 +764,56 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openClaimReview(claim)}
-                          className={`px-3.5 py-1.5 min-h-[38px] rounded-md font-body text-label-sm whitespace-nowrap transition-colors ${
-                            claim.status === 'Pending Review'
-                              ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
-                              : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
-                          }`}
-                        >
-                          Tinjau Bukti
-                        </button>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          {(claim.status === 'Pending Review' ||
+                            claim.status === 'More Information Needed') && (
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleQuickApproveClaim(claim)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-md bg-light-primary text-light-on-primary font-body text-label-sm whitespace-nowrap hover:bg-light-primary-container disabled:opacity-60"
+                            >
+                              <span
+                                className="material-symbols-outlined text-[16px]"
+                                aria-hidden="true"
+                              >
+                                check_circle
+                              </span>
+                              ACC
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openClaimReview(claim)}
+                            className="px-3 py-1.5 min-h-[38px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm whitespace-nowrap hover:bg-light-surface-container-low"
+                          >
+                            Tinjau
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => {
+                              setActionError(null);
+                              setPendingDelete({
+                                kind: 'claim',
+                                id: claim.id,
+                                label: `${claim.reportTitle} (#${claim.claimCode})`,
+                                detail:
+                                  'Klaim kepemilikan ini akan dihapus permanen dari daftar moderasi.',
+                              });
+                            }}
+                            aria-label={`Hapus klaim ${claim.claimCode}`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-md border border-light-error/40 text-light-error font-body text-label-sm whitespace-nowrap hover:bg-light-error-container/30 disabled:opacity-60"
+                          >
+                            <span
+                              className="material-symbols-outlined text-[16px]"
+                              aria-hidden="true"
+                            >
+                              delete
+                            </span>
+                            Hapus
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -579,6 +821,179 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               </tbody>
             </table>
           </div>
+        </section>
+      ) : activeTab === 'community' ? (
+        <section className="flex flex-col gap-6">
+          <div className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                Moderasi Room Chat &amp; Komentar
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Hapus pesan room chat atau komentar laporan yang melanggar aturan komunitas kampus.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={loadingCommunity}
+              onClick={() => void loadCommunityData()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm hover:bg-light-surface-container-low disabled:opacity-60"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                refresh
+              </span>
+              {loadingCommunity ? 'Memuat...' : 'Muat Ulang'}
+            </button>
+          </div>
+
+          {communitySchemaMissing ? (
+            <div className="rounded-xl bg-sky-tint/30 border border-light-primary/30 p-5 font-body text-body-sm text-light-on-surface">
+              Tabel chat dan komentar belum tersedia di basis data Supabase Anda. Jalankan migrasi{' '}
+              <span className="font-mono text-mono-sm">0006_chat_and_comments.sql</span> di SQL
+              Editor Supabase terlebih dahulu untuk mengaktifkan moderasi chat.
+            </div>
+          ) : communityError ? (
+            <div
+              role="alert"
+              className="rounded-xl bg-light-error-container/50 border border-light-error/30 p-5 font-body text-body-sm text-light-error"
+            >
+              {communityError}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-light-outline-variant/50 flex items-center justify-between gap-2">
+                  <h3 className="font-headline text-headline-sm text-light-on-surface">
+                    Pesan Room Chat ({chatMessages.length})
+                  </h3>
+                </div>
+                <div className="divide-y divide-light-outline-variant/40 max-h-[460px] overflow-y-auto">
+                  {loadingCommunity && chatMessages.length === 0 ? (
+                    <div className="p-6 text-center font-body text-body-sm text-light-on-surface-variant">
+                      Memuat pesan chat...
+                    </div>
+                  ) : chatMessages.length === 0 ? (
+                    <div className="p-6 text-center font-body text-body-sm text-light-on-surface-variant">
+                      Belum ada pesan di room chat.
+                    </div>
+                  ) : (
+                    chatMessages.map((msg) => (
+                      <article
+                        key={msg.id}
+                        className="p-4 flex items-start justify-between gap-3 hover:bg-light-surface-container-low/50"
+                      >
+                        <div className="min-w-0 flex-1 flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-body text-label-sm text-light-on-surface">
+                              {msg.senderName}
+                            </span>
+                            <span className="font-mono text-mono-sm text-light-primary">
+                              {roomLabelMap.get(msg.roomId) || msg.roomId}
+                            </span>
+                            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                              {formatDateTimeMs(msg.createdAtMs)}
+                            </span>
+                          </div>
+                          <p className="font-body text-body-sm text-light-on-surface break-words">
+                            {msg.body}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => {
+                            setActionError(null);
+                            setPendingDelete({
+                              kind: 'chat',
+                              id: msg.id,
+                              label: `Pesan dari ${msg.senderName}`,
+                              detail: msg.body.slice(0, 120),
+                            });
+                          }}
+                          aria-label={`Hapus pesan dari ${msg.senderName}`}
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-light-error/40 text-light-error font-body text-label-sm hover:bg-light-error-container/30 disabled:opacity-60"
+                        >
+                          <span
+                            className="material-symbols-outlined text-[16px]"
+                            aria-hidden="true"
+                          >
+                            delete
+                          </span>
+                          Hapus
+                        </button>
+                      </article>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-light-outline-variant/50 flex items-center justify-between gap-2">
+                  <h3 className="font-headline text-headline-sm text-light-on-surface">
+                    Komentar Laporan ({reportComments.length})
+                  </h3>
+                </div>
+                <div className="divide-y divide-light-outline-variant/40 max-h-[460px] overflow-y-auto">
+                  {loadingCommunity && reportComments.length === 0 ? (
+                    <div className="p-6 text-center font-body text-body-sm text-light-on-surface-variant">
+                      Memuat komentar...
+                    </div>
+                  ) : reportComments.length === 0 ? (
+                    <div className="p-6 text-center font-body text-body-sm text-light-on-surface-variant">
+                      Belum ada komentar pada laporan.
+                    </div>
+                  ) : (
+                    reportComments.map((cmt) => (
+                      <article
+                        key={cmt.id}
+                        className="p-4 flex items-start justify-between gap-3 hover:bg-light-surface-container-low/50"
+                      >
+                        <div className="min-w-0 flex-1 flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-body text-label-sm text-light-on-surface">
+                              {cmt.authorName}
+                            </span>
+                            <span className="font-mono text-mono-sm text-light-primary">
+                              {reportTitleMap.get(cmt.reportId) || cmt.reportId}
+                            </span>
+                            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                              {formatDateTimeMs(cmt.createdAtMs)}
+                            </span>
+                          </div>
+                          <p className="font-body text-body-sm text-light-on-surface break-words">
+                            {cmt.body}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => {
+                            setActionError(null);
+                            setPendingDelete({
+                              kind: 'comment',
+                              id: cmt.id,
+                              label: `Komentar dari ${cmt.authorName}`,
+                              detail: cmt.body.slice(0, 120),
+                            });
+                          }}
+                          aria-label={`Hapus komentar dari ${cmt.authorName}`}
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-light-error/40 text-light-error font-body text-label-sm hover:bg-light-error-container/30 disabled:opacity-60"
+                        >
+                          <span
+                            className="material-symbols-outlined text-[16px]"
+                            aria-hidden="true"
+                          >
+                            delete
+                          </span>
+                          Hapus
+                        </button>
+                      </article>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       ) : (
         <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
@@ -588,7 +1003,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 Log Audit Tindakan Administrator
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Catatan dari basis data mengenai siapa yang memoderasi setiap laporan atau klaim serta waktu serah terima dicatat.
+                Catatan dari basis data mengenai moderasi, penghapusan, dan serah terima laporan maupun klaim.
               </p>
             </div>
           </div>
@@ -628,6 +1043,10 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                           ? 'Serah Terima Dicatat'
                           : log.actionType === 'CLAIM_MODERATED'
                           ? 'Klaim Ditinjau'
+                          : log.actionType === 'REPORT_DELETED'
+                          ? 'Laporan Dihapus'
+                          : log.actionType === 'CLAIM_DELETED'
+                          ? 'Klaim Dihapus'
                           : 'Laporan Ditinjau'}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-mono-sm">
@@ -827,6 +1246,29 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 </button>
               </div>
             </div>
+
+            <div className="pt-2 border-t border-light-outline-variant/40 flex justify-end">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => {
+                  setActionError(null);
+                  setPendingDelete({
+                    kind: 'report',
+                    id: activeReport.id,
+                    label: `${activeReport.title} (#${activeReport.caseCode})`,
+                    detail:
+                      'Menghapus laporan juga akan menghapus detail privat, komentar, dan klaim yang terkait secara permanen.',
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-light-error/50 text-light-error font-body text-label-md hover:bg-light-error-container/30 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  delete
+                </span>
+                Hapus Laporan Permanen
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1002,6 +1444,104 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                   Konfirmasi Serah Terima &amp; Selesai
                 </button>
               </div>
+            </div>
+
+            <div className="pt-2 border-t border-light-outline-variant/40 flex justify-end">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => {
+                  setActionError(null);
+                  setPendingDelete({
+                    kind: 'claim',
+                    id: activeClaim.id,
+                    label: `${activeClaim.reportTitle} (#${activeClaim.claimCode})`,
+                    detail: 'Klaim kepemilikan ini akan dihapus permanen dari daftar moderasi.',
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-light-error/50 text-light-error font-body text-label-md hover:bg-light-error-container/30 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  delete
+                </span>
+                Hapus Klaim Permanen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-delete-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busyAction) setPendingDelete(null);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <div className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-light-error-container/70 text-light-error flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  delete_forever
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="admin-delete-modal-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Konfirmasi Hapus
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Anda yakin ingin menghapus{' '}
+                  <span className="font-semibold text-light-on-surface">
+                    {pendingDelete.label}
+                  </span>
+                  ?
+                </p>
+                {pendingDelete.detail && (
+                  <p className="font-body text-body-sm text-light-on-surface-variant mt-2 rounded-md bg-light-surface-container-low border border-light-outline-variant/50 p-3 break-words">
+                    {pendingDelete.detail}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {actionError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {actionError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => {
+                  setActionError(null);
+                  setPendingDelete(null);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleConfirmDelete()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-error text-light-on-error font-body text-label-md hover:opacity-90 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  delete
+                </span>
+                {busyAction ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
             </div>
           </div>
         </div>

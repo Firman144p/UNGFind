@@ -106,6 +106,18 @@ export async function fetchChatMessages(roomId: ChatRoomId): Promise<ChatMessage
   return ((data || []) as Record<string, unknown>[]).map(mapChatMessageRow).reverse();
 }
 
+export async function fetchAllChatMessagesAdmin(limit = 80): Promise<ChatMessageItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('chat_messages')
+    .select('id, room_id, sender_id, sender_name, sender_affiliation, body, created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map(mapChatMessageRow);
+}
+
 export async function sendChatMessage(
   roomId: ChatRoomId,
   body: string,
@@ -196,6 +208,18 @@ export async function fetchReportComments(reportId: string): Promise<ReportComme
     .eq('report_id', reportId)
     .order('created_at', { ascending: true })
     .limit(100);
+
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map(mapCommentRow);
+}
+
+export async function fetchAllCommentsAdmin(limit = 80): Promise<ReportCommentItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('report_comments')
+    .select('id, report_id, author_id, author_name, is_reporter, body, created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
 
   if (error) throw error;
   return ((data || []) as Record<string, unknown>[]).map(mapCommentRow);

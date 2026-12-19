@@ -56,6 +56,7 @@ export const BLUEPRINT_LIMITS = {
 } as const;
 
 export const ALLOWED_CAMPUS_DOMAIN = 'mahasiswa.ung.ac.id';
+export const DESIGNATED_ADMIN_EMAIL = 'firmanpratama144p@gmail.com';
 
 export function isUngCampusEmail(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -73,6 +74,15 @@ export function isUngCampusEmail(email: string | null | undefined): boolean {
   }
 
   return domain === ALLOWED_CAMPUS_DOMAIN;
+}
+
+export function isDesignatedAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === DESIGNATED_ADMIN_EMAIL;
+}
+
+export function isAllowedLoginEmail(email: string | null | undefined): boolean {
+  return isUngCampusEmail(email) || isDesignatedAdminEmail(email);
 }
 
 export const AFFILIATION_OPTIONS: { value: UserAffiliation; label: string }[] = [
@@ -194,7 +204,12 @@ export interface ClaimItem {
 export interface AdminAuditLogItem {
   id: number;
   actorEmail: string;
-  actionType: 'REPORT_MODERATED' | 'CLAIM_MODERATED' | 'HANDOVER_RECORDED';
+  actionType:
+    | 'REPORT_MODERATED'
+    | 'CLAIM_MODERATED'
+    | 'HANDOVER_RECORDED'
+    | 'REPORT_DELETED'
+    | 'CLAIM_DELETED';
   targetType: 'report' | 'claim';
   targetId: string;
   previousStatus?: string;

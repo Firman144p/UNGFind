@@ -22,6 +22,8 @@ import {
   CreateReportInput,
   UpdateMyReportInput,
   createReport,
+  deleteClaimAdmin,
+  deleteReportAdmin,
   ensureUserProfile,
   fetchAdminAuditLogsAdmin,
   fetchAllClaimsAdmin,
@@ -47,7 +49,7 @@ import {
   ReportStatus,
   UserAffiliation,
   UserProfile,
-  isUngCampusEmail,
+  isAllowedLoginEmail,
 } from './types';
 import {
   PREVIEW_DISABLED_REASON,
@@ -165,7 +167,7 @@ function AppContent() {
       const emailVerified = Boolean(
         sessionUser.email_confirmed_at || sessionUser.user_metadata?.email_verified
       );
-      const allowed = emailVerified && isUngCampusEmail(email);
+      const allowed = emailVerified && isAllowedLoginEmail(email);
 
       if (!allowed) {
         setPreviewMode(false);
@@ -191,10 +193,16 @@ function AppContent() {
         setUser(profile);
         setAuthError(null);
         setAuthStatusMsg(null);
-        setAuthNotice(`Masuk sebagai ${profile.email}`);
+        setAuthNotice(
+          profile.role === 'admin'
+            ? `Masuk sebagai Administrator (${profile.email})`
+            : `Masuk sebagai ${profile.email}`
+        );
         setRoute((prev) =>
           prev === 'sign-in' || prev === 'sign-up' || prev === 'unsupported-account'
-            ? 'home'
+            ? profile.role === 'admin'
+              ? 'admin'
+              : 'home'
             : prev
         );
         await loadLiveUserData(profile);
@@ -267,14 +275,13 @@ function AppContent() {
         return;
       }
 
-      setAuthStatusMsg('Mengarahkan ke akun Google @mahasiswa.ung.ac.id...');
+      setAuthStatusMsg('Mengarahkan ke halaman masuk Google...');
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo: window.location.origin,
           queryParams: {
             prompt: 'select_account',
-            hd: 'mahasiswa.ung.ac.id',
           },
         },
       });
@@ -576,6 +583,34 @@ function AppContent() {
     fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
   };
 
+  const handleDeleteReportAdmin = async (reportId: string) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user || user.role !== 'admin') {
+      throw new Error('Akses ditolak: diperlukan peran administrator.');
+    }
+    await deleteReportAdmin(reportId);
+    setReports((prev) => prev.filter((r) => r.id !== reportId));
+    setMyReports((prev) => prev.filter((r) => r.id !== reportId));
+    setAdminReports((prev) => prev.filter((r) => r.id !== reportId));
+    setClaims((prev) => prev.filter((c) => c.reportId !== reportId));
+    setAdminClaims((prev) => prev.filter((c) => c.reportId !== reportId));
+    if (selectedReportId === reportId) {
+      setSelectedReportId(null);
+    }
+    fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
+  };
+
+  const handleDeleteClaimAdmin = async (claimId: string) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user || user.role !== 'admin') {
+      throw new Error('Akses ditolak: diperlukan peran administrator.');
+    }
+    await deleteClaimAdmin(claimId);
+    setClaims((prev) => prev.filter((c) => c.id !== claimId));
+    setAdminClaims((prev) => prev.filter((c) => c.id !== claimId));
+    fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-light-surface flex items-center justify-center p-6">
@@ -776,6 +811,8 @@ function AppContent() {
           onNavigate={handleNavigate}
           onUpdateReportStatus={handleUpdateReportStatusAdmin}
           onModerateClaim={handleModerateClaimAdmin}
+          onDeleteReport={handleDeleteReportAdmin}
+          onDeleteClaim={handleDeleteClaimAdmin}
         />
       )}
     </AppShell>

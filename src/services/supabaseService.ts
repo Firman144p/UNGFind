@@ -15,6 +15,7 @@ import {
   ReportType,
   UserAffiliation,
   UserProfile,
+  isDesignatedAdminEmail,
 } from '../types';
 
 function clampString(val: string, maxLen: number): string {
@@ -165,7 +166,12 @@ export function generateClaimCode(): string {
 
 export async function checkIsAdmin(user: User): Promise<boolean> {
   const client = requireSupabaseClient();
-  if (user.app_metadata?.role === 'admin' || user.app_metadata?.admin === true) {
+  const emailVerified = Boolean(user.email_confirmed_at || user.user_metadata?.email_verified);
+  if (
+    (emailVerified && isDesignatedAdminEmail(user.email)) ||
+    user.app_metadata?.role === 'admin' ||
+    user.app_metadata?.admin === true
+  ) {
     return true;
   }
 
@@ -520,6 +526,12 @@ export async function moderateReportAdmin(
   if (error) throw error;
 }
 
+export async function deleteReportAdmin(reportId: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.from('reports').delete().eq('id', reportId);
+  if (error) throw error;
+}
+
 const CLAIM_COLUMNS =
   'id, claim_code, report_id, report_title, report_type, case_code, claimant_id, claimant_name, claimant_email, evidence, last_seen_context, status, admin_note, handover_date, reviewed_by_email, reviewed_at, handover_recorded_by_email, handover_recorded_at, created_at, updated_at';
 
@@ -733,5 +745,11 @@ export async function moderateClaimAdmin(
       .eq('id', reportId);
     if (reportError) throw reportError;
   }
+}
+
+export async function deleteClaimAdmin(claimId: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.from('claims').delete().eq('id', claimId);
+  if (error) throw error;
 }
 
