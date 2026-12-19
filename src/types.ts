@@ -27,6 +27,7 @@ export type AppRoute =
   | 'submit-claim'
   | 'my-reports'
   | 'my-claims'
+  | 'chat-room'
   | 'admin';
 
 export const APP_VERSION = '0.1.0-alpha';
@@ -45,6 +46,9 @@ export const BLUEPRINT_LIMITS = {
   MAX_EVIDENCE_LENGTH: 2000,
   MAX_LAST_SEEN_LENGTH: 500,
   MAX_ADMIN_NOTE_LENGTH: 1000,
+  MAX_CHAT_MESSAGE_LENGTH: 600,
+  MAX_DIRECT_MESSAGE_LENGTH: 800,
+  MAX_COMMENT_LENGTH: 600,
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   CODE_PATTERN: /^[A-Z0-9-]+$/,
   MAX_PHOTO_BYTES: 1 * 1024 * 1024,
@@ -198,4 +202,79 @@ export interface AdminAuditLogItem {
   handoverDate?: string;
   createdAtMs: number;
 }
+
+export type ChatRoomId = 'umum' | 'barang-hilang' | 'barang-temuan';
+
+export const CHAT_ROOMS: {
+  id: ChatRoomId;
+  label: string;
+  description: string;
+  icon: string;
+}[] = [
+  {
+    id: 'umum',
+    label: 'Umum Kampus',
+    description: 'Diskusi cepat seputar informasi dan koordinasi barang hilang & ditemukan di UNG.',
+    icon: 'forum',
+  },
+  {
+    id: 'barang-hilang',
+    label: 'Barang Hilang',
+    description: 'Bantu sebarkan informasi ciri barang hilang dan lokasi terakhir terlihat.',
+    icon: 'search_off',
+  },
+  {
+    id: 'barang-temuan',
+    label: 'Barang Ditemukan',
+    description: 'Koordinasi singkat bagi penemu yang ingin mengumumkan lokasi penitipan barang.',
+    icon: 'inventory_2',
+  },
+];
+
+export interface ChatMessageItem {
+  id: string;
+  roomId: ChatRoomId;
+  senderId: string;
+  senderName: string;
+  senderAffiliation: UserAffiliation;
+  body: string;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface ReportCommentItem {
+  id: string;
+  reportId: string;
+  authorId: string;
+  authorName: string;
+  isReporter: boolean;
+  body: string;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface DirectThreadItem {
+  id: string;
+  reportId: string;
+  reportTitle: string;
+  caseCode: string;
+  reporterId: string;
+  participantId: string;
+  participantName: string;
+  lastMessagePreview: string;
+  lastMessageAtMs: number;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface DirectMessageItem {
+  id: string;
+  threadId: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
 

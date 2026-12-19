@@ -1,11 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import {
   AppRoute,
+  BLUEPRINT_LIMITS,
   ITEM_CATEGORIES,
+  ReportCommentItem,
   ReportItem,
   ReportPrivateDetails,
   UserProfile,
 } from '../types';
+import { formatReadableError } from '../supabase';
+import {
+  PREVIEW_DISABLED_REASON,
+  PREVIEW_REPORT_COMMENTS,
+} from '../data/previewConfig';
+import {
+  deleteReportComment,
+  fetchReportComments,
+  isChatSchemaMissingError,
+  postReportComment,
+  subscribeReportComments,
+} from '../services/chatService';
 import { SafeImage } from '../components/SafeImage';
 import { DemoTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 import { formatDisplayDate } from './HomeDashboard';
@@ -17,6 +31,16 @@ interface ReportDetailsProps {
   loadPrivateDetails: (reportId: string) => Promise<ReportPrivateDetails | null>;
   onNavigate: (route: AppRoute) => void;
   onStartClaim: (report: ReportItem) => void;
+  onStartDirectChat?: (report: ReportItem) => Promise<void>;
+}
+
+function formatCommentTime(ms: number): string {
+  return new Date(ms).toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export const ReportDetails: React.FC<ReportDetailsProps> = ({
@@ -26,8 +50,18 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   loadPrivateDetails,
   onNavigate,
   onStartClaim,
+  onStartDirectChat,
 }) => {
   const [privateDetails, setPrivateDetails] = useState<ReportPrivateDetails | null>(null);
+  const [comments, setComments] = useState<ReportCommentItem[]>([]);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [commentsSchemaMissing, setCommentsSchemaMissing] = useState(false);
+  const [startingChat, setStartingChat] = useState(false);
+  const [directChatError, setDirectChatError] = useState<string | null>(null);
+
   const canViewPrivate =
     !previewMode && !report.isDemo && (user.role === 'admin' || report.reporterId === user.uid);
 
@@ -49,6 +83,109 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     };
   }, [report.id, canViewPrivate, loadPrivateDetails]);
 
+  useEffect(() => {
+    if (previewMode || report.isDemo) {
+      setComments(
+        PREVIEW_REPORT_COMMENTS.filter((c) => c.reportId === report.id)
+      );
+      setLoadingComments(false);
+      setCommentError(null);
+      setCommentsSchemaMissing(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingComments(true);
+    setCommentError(null);
+
+    fetchReportComments(report.id)
+      .then((list) => {
+        if (cancelled) return;
+        setComments(list);
+        setCommentsSchemaMissing(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isChatSchemaMissingError(err)) {
+          setCommentsSchemaMissing(true);
+        } else {
+          setCommentError(formatReadableError(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingComments(false);
+      });
+
+    const unsubscribe = subscribeReportComments(
+      report.id,
+      (incoming) => {
+        setComments((prev) =>
+          prev.some((item) => item.id === incoming.id) ? prev : [...prev, incoming]
+        );
+      },
+      (deletedId) => {
+        setComments((prev) => prev.filter((item) => item.id !== deletedId));
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [report.id, report.isDemo, previewMode]);
+
+  const handleStartDirectChat = async () => {
+    if (!onStartDirectChat || previewMode || report.isDemo || startingChat) return;
+    setStartingChat(true);
+    setDirectChatError(null);
+    try {
+      await onStartDirectChat(report);
+    } catch (err) {
+      if (isChatSchemaMissingError(err)) {
+        setDirectChatError(
+          'Tabel chat belum tersedia. Jalankan migrasi supabase/migrations/0006_chat_and_comments.sql di SQL Editor Supabase.'
+        );
+      } else {
+        setDirectChatError(formatReadableError(err));
+      }
+    } finally {
+      setStartingChat(false);
+    }
+  };
+
+  const handlePostComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (previewMode || report.isDemo || postingComment || !commentDraft.trim()) return;
+    setPostingComment(true);
+    setCommentError(null);
+    try {
+      const created = await postReportComment(report.id, commentDraft, user);
+      setComments((prev) =>
+        prev.some((item) => item.id === created.id) ? prev : [...prev, created]
+      );
+      setCommentDraft('');
+    } catch (err) {
+      if (isChatSchemaMissingError(err)) {
+        setCommentsSchemaMissing(true);
+      } else {
+        setCommentError(formatReadableError(err));
+      }
+    } finally {
+      setPostingComment(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (previewMode || report.isDemo) return;
+    setCommentError(null);
+    try {
+      await deleteReportComment(commentId);
+      setComments((prev) => prev.filter((item) => item.id !== commentId));
+    } catch (err) {
+      setCommentError(formatReadableError(err));
+    }
+  };
+
   const categoryLabel =
     ITEM_CATEGORIES.find((c) => c.value === report.category)?.label || report.category;
 
@@ -57,6 +194,10 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     !report.isDemo &&
     report.type === 'Found' &&
     (report.status === 'Active' || report.status === 'Claim Submitted');
+
+  const isOwnReport = report.reporterId === user.uid;
+  const chatButtonLabel =
+    report.type === 'Lost' ? 'Chat Pemilik' : 'Chat Pelapor';
 
   return (
     <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
@@ -214,68 +355,238 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-3 border-t border-light-outline-variant/40">
-            {isEligibleFoundReport ? (
-              <button
-                type="button"
-                onClick={() => onStartClaim(report)}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors"
+          <div className="flex flex-col gap-2.5 pt-3 border-t border-light-outline-variant/40">
+            {directChatError && (
+              <div
+                role="alert"
+                className="rounded-md bg-light-error-container/50 border border-light-error/30 px-3.5 py-2.5 font-body text-body-sm text-light-error"
               >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  fact_check
-                </span>
-                <span>Ajukan Klaim</span>
-              </button>
-            ) : report.isDemo || previewMode ? (
-              <button
-                type="button"
-                disabled
-                title="Dinonaktifkan dalam mode pratinjau (hanya lihat)."
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-body-sm text-center disabled:opacity-65 disabled:cursor-not-allowed"
-              >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  lock
-                </span>
-                <span>
-                  {previewMode
-                    ? 'Klaim & unggah dinonaktifkan di mode pratinjau'
-                    : 'Hanya contoh demo — klaim dinonaktifkan'}
-                </span>
-              </button>
-            ) : report.type === 'Lost' ? (
-              <button
-                type="button"
-                onClick={() => onNavigate('report-found')}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-lg hover:opacity-90 transition-opacity"
-              >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  inventory_2
-                </span>
-                <span>Menemukan barang ini? Kirim Laporan Temuan</span>
-              </button>
-            ) : (
-              <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-label-lg">
-                <span>
-                  {report.status === 'Resolved'
-                    ? 'Kasus Selesai & Diserahkan'
-                    : report.status === 'Rejected'
-                    ? 'Laporan Ditutup'
-                    : report.status === 'More Information Needed'
-                    ? 'Menunggu Detail Tambahan dari Pelapor'
-                    : 'Menunggu Publikasi Petugas'}
-                </span>
+                {directChatError}
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => onNavigate('browse')}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
-            >
-              <span>Kembali ke Daftar</span>
-            </button>
+
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
+              {isEligibleFoundReport ? (
+                <button
+                  type="button"
+                  onClick={() => onStartClaim(report)}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    fact_check
+                  </span>
+                  <span>Ajukan Klaim</span>
+                </button>
+              ) : report.isDemo || previewMode ? (
+                <button
+                  type="button"
+                  disabled
+                  title={PREVIEW_DISABLED_REASON}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-body-sm text-center disabled:opacity-65 disabled:cursor-not-allowed"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    lock
+                  </span>
+                  <span>
+                    {previewMode
+                      ? 'Klaim & unggah dinonaktifkan di mode pratinjau'
+                      : 'Hanya contoh demo — klaim dinonaktifkan'}
+                  </span>
+                </button>
+              ) : report.type === 'Lost' ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('report-found')}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-lg hover:opacity-90 transition-opacity"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    inventory_2
+                  </span>
+                  <span>Menemukan barang ini? Kirim Laporan Temuan</span>
+                </button>
+              ) : (
+                <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-label-lg">
+                  <span>
+                    {report.status === 'Resolved'
+                      ? 'Kasus Selesai & Diserahkan'
+                      : report.status === 'Rejected'
+                      ? 'Laporan Ditutup'
+                      : report.status === 'More Information Needed'
+                      ? 'Menunggu Detail Tambahan dari Pelapor'
+                      : 'Menunggu Publikasi Petugas'}
+                  </span>
+                </div>
+              )}
+
+              {!isOwnReport && report.status !== 'Rejected' && (
+                <button
+                  type="button"
+                  disabled={previewMode || report.isDemo || startingChat || !onStartDirectChat}
+                  title={
+                    previewMode || report.isDemo
+                      ? PREVIEW_DISABLED_REASON
+                      : `Mulai chat privat dengan ${report.type === 'Lost' ? 'pemilik' : 'pelapor'}`
+                  }
+                  onClick={handleStartDirectChat}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md border border-light-primary bg-light-surface-container-low text-light-primary font-body text-label-lg hover:bg-sky-tint/40 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    chat
+                  </span>
+                  <span>{startingChat ? 'Membuka...' : chatButtonLabel}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('browse')}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
+              >
+                <span>Kembali ke Daftar</span>
+              </button>
+            </div>
           </div>
         </div>
       </article>
+
+      <section
+        aria-label="Komentar laporan"
+        className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 flex flex-col gap-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                Komentar ({comments.length})
+              </h2>
+              {(previewMode || report.isDemo) && <DemoTag />}
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Tanyakan info tambahan atau bagikan petunjuk seputar lokasi barang. Jangan mencantumkan data pribadi sensitif.
+            </p>
+          </div>
+        </div>
+
+        {commentsSchemaMissing && !previewMode && !report.isDemo && (
+          <div
+            role="alert"
+            className="rounded-lg bg-light-error-container/40 border border-light-error/30 px-4 py-3 font-body text-body-sm text-light-on-error-container"
+          >
+            Fitur komentar belum diaktifkan di Supabase. Jalankan file migrasi{' '}
+            <span className="font-mono text-mono-sm">
+              supabase/migrations/0006_chat_and_comments.sql
+            </span>{' '}
+            di SQL Editor Supabase Anda.
+          </div>
+        )}
+
+        <form onSubmit={handlePostComment} className="flex flex-col gap-2.5">
+          <textarea
+            rows={2}
+            maxLength={BLUEPRINT_LIMITS.MAX_COMMENT_LENGTH}
+            value={commentDraft}
+            disabled={previewMode || report.isDemo || postingComment || commentsSchemaMissing}
+            onChange={(e) => setCommentDraft(e.target.value)}
+            placeholder={
+              previewMode || report.isDemo
+                ? 'Menulis komentar dinonaktifkan dalam mode pratinjau / data demo.'
+                : 'Tulis komentar atau petunjuk mengenai barang ini...'
+            }
+            aria-label="Tulis komentar laporan"
+            className="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-4 py-3 font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[12px] text-light-on-surface-variant tabular-nums">
+              {commentDraft.length}/{BLUEPRINT_LIMITS.MAX_COMMENT_LENGTH}
+            </span>
+            <button
+              type="submit"
+              disabled={
+                previewMode ||
+                report.isDemo ||
+                postingComment ||
+                commentsSchemaMissing ||
+                !commentDraft.trim()
+              }
+              title={previewMode || report.isDemo ? PREVIEW_DISABLED_REASON : 'Kirim komentar'}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                send
+              </span>
+              <span>{postingComment ? 'Mengirim...' : 'Kirim Komentar'}</span>
+            </button>
+          </div>
+        </form>
+
+        {commentError && (
+          <div
+            role="alert"
+            className="rounded-md bg-light-error-container/50 border border-light-error/30 px-3.5 py-2.5 font-body text-body-sm text-light-error"
+          >
+            {commentError}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/40">
+          {loadingComments ? (
+            <p className="font-body text-body-sm text-light-on-surface-variant py-4 text-center">
+              Memuat komentar...
+            </p>
+          ) : comments.length === 0 ? (
+            <p className="font-body text-body-sm text-light-on-surface-variant py-4 text-center">
+              Belum ada komentar pada laporan ini.
+            </p>
+          ) : (
+            comments.map((cmt) => {
+              const initial = (cmt.authorName || 'M').charAt(0).toUpperCase();
+              const canDelete =
+                !previewMode &&
+                !report.isDemo &&
+                (cmt.authorId === user.uid || user.role === 'admin');
+              return (
+                <article
+                  key={cmt.id}
+                  className="animate-msg-pop rounded-lg bg-light-surface-container-low/70 border border-light-outline-variant/50 p-4 flex items-start gap-3"
+                >
+                  <div className="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm shrink-0">
+                    {initial}
+                  </div>
+                  <div className="flex-1 min-w-0 flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-body text-label-md text-light-on-surface">
+                          {cmt.authorName}
+                        </span>
+                        {cmt.isReporter && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-tint text-light-primary font-body text-[11px] font-semibold">
+                            {report.type === 'Lost' ? 'Pemilik' : 'Pelapor'}
+                          </span>
+                        )}
+                        <span className="font-body text-[12px] text-light-on-surface-variant tabular-nums">
+                          {formatCommentTime(cmt.createdAtMs)}
+                        </span>
+                      </div>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(cmt.id)}
+                          className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                    <p className="font-body text-body-sm text-light-on-surface whitespace-pre-wrap break-words">
+                      {cmt.body}
+                    </p>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      </section>
     </main>
   );
 };

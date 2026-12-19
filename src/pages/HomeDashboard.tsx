@@ -122,6 +122,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           >
             <span>Jelajahi Laporan</span>
           </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('chat-room')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-md bg-light-surface-container-low border border-light-outline-variant/70 text-light-primary font-body text-label-lg hover:bg-sky-tint/40 transition-colors whitespace-nowrap shrink-0"
+          >
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+              forum
+            </span>
+            <span>Room Chat</span>
+          </button>
         </div>
       </section>
 

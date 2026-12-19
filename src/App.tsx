@@ -16,6 +16,7 @@ import { ReportItemWizard } from './pages/ReportItemWizard';
 import { SubmitClaim } from './pages/SubmitClaim';
 import { MyReports } from './pages/MyReports';
 import { MyClaims } from './pages/MyClaims';
+import { ChatRoomPage } from './pages/ChatRoomPage';
 import { AdministratorDashboard } from './pages/AdministratorDashboard';
 import {
   CreateReportInput,
@@ -54,6 +55,7 @@ import {
   PREVIEW_USER,
   isPreviewModeAvailable,
 } from './data/previewConfig';
+import { getOrCreateDirectThread } from './services/chatService';
 
 function readOAuthCallbackError(): string | null {
   if (typeof window === 'undefined') return null;
@@ -105,6 +107,8 @@ function AppContent() {
   const [submitting, setSubmitting] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [browseKeyword, setBrowseKeyword] = useState('');
+  const [chatInitialTab, setChatInitialTab] = useState<'rooms' | 'direct'>('rooms');
+  const [chatInitialThreadId, setChatInitialThreadId] = useState<string | null>(null);
 
   const loadLiveUserData = useCallback(async (profile: UserProfile) => {
     setDataLoading(true);
@@ -356,7 +360,21 @@ function AppContent() {
     if (nextRoute !== 'report-details') {
       setSelectedDemoReport(null);
     }
+    if (nextRoute === 'chat-room') {
+      setChatInitialTab('rooms');
+      setChatInitialThreadId(null);
+    }
     setRoute(nextRoute);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartDirectChat = async (report: ReportItem) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
+    const thread = await getOrCreateDirectThread(report, user);
+    setChatInitialTab('direct');
+    setChatInitialThreadId(thread.id);
+    setRoute('chat-room');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -663,6 +681,7 @@ function AppContent() {
               setRoute('submit-claim');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onStartDirectChat={handleStartDirectChat}
           />
         ) : (
           <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-12 text-center flex flex-col items-center gap-4">
@@ -733,6 +752,17 @@ function AppContent() {
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onResubmitEvidence={handleResubmitEvidence}
+        />
+      )}
+
+      {route === 'chat-room' && (
+        <ChatRoomPage
+          user={activeUser}
+          previewMode={isPreviewActive}
+          initialTab={chatInitialTab}
+          initialThreadId={chatInitialThreadId}
+          onNavigate={handleNavigate}
+          onOpenReport={(id) => handleOpenReport(id)}
         />
       )}
 

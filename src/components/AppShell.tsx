@@ -63,6 +63,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const navItems: { route: AppRoute; label: string; icon: string; mobileLabel: string }[] = [
     { route: 'home', label: 'Beranda', mobileLabel: 'Beranda', icon: 'home' },
     { route: 'browse', label: 'Jelajahi', mobileLabel: 'Jelajahi', icon: 'search' },
+    { route: 'chat-room', label: 'Room Chat', mobileLabel: 'Chat', icon: 'forum' },
     { route: 'my-reports', label: 'Laporan Saya', mobileLabel: 'Laporan', icon: 'assignment' },
     { route: 'my-claims', label: 'Klaim Saya', mobileLabel: 'Klaim', icon: 'fact_check' },
   ];
@@ -231,6 +232,23 @@ export const AppShell: React.FC<AppShellProps> = ({
                     assignment
                   </span>
                   <span>Laporan Saya</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate('chat-room');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-on-surface hover:bg-light-surface-container-low text-left"
+                >
+                  <span
+                    className="material-symbols-outlined text-[18px] text-light-on-surface-variant"
+                    aria-hidden="true"
+                  >
+                    forum
+                  </span>
+                  <span>Room Chat</span>
                 </button>
 
                 <button
@@ -407,7 +425,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       <nav
         aria-label="Navigasi seluler"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-light-outline-variant/60 bg-light-surface-container-lowest px-2 py-1.5 grid grid-cols-4 gap-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-light-outline-variant/60 bg-light-surface-container-lowest px-1.5 py-1.5 grid grid-cols-5 gap-1"
       >
         {navItems.map((item) => {
           const active =
