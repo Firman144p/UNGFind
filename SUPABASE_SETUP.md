@@ -78,10 +78,10 @@ If no administrator accounts are added, the Administrator Dashboard remains unav
 
 All reporting and claiming flows work without Supabase Storage. If you want to enable optional photo attachments:
 
-1. For a new setup, run `supabase/migrations/0002_optional_storage.sql` in the **Supabase SQL Editor**. If migration 0002 was already applied, run `supabase/migrations/0003_limit_report_photo_size.sql` to update the existing bucket. The bucket remains private and accepts compressed WebP images up to 1 MiB.
+1. For a new setup, run `supabase/migrations/0002_optional_storage.sql` in the **Supabase SQL Editor**. If the bucket already exists, run `supabase/migrations/0005_compressed_photo_upload_policy.sql` to re-apply the private bucket limit and verified UNG own-folder upload policy. The bucket remains private and accepts compressed WebP images up to 1 MiB.
 2. Set `VITE_ENABLE_SUPABASE_STORAGE="true"` and rebuild/redeploy the app.
 
-The app compresses JPG, PNG, and WebP photos on the user's device, scales large images down, and uploads WebP files under `reports/<user_id>/<report_id>/`. The private bucket (`public = false`) only returns short-lived signed URLs to authorized users. The 1 MiB per-file cap helps conserve storage; total Supabase project storage is still subject to its plan quota.
+The app accepts JPG, PNG, and WebP source photos up to 5 MiB, compresses and resizes them on the user's device, then uploads only a WebP file no larger than 1 MiB under `reports/<user_id>/<report_id>/`. The original file is never uploaded or stored. The private bucket (`public = false`) only returns short-lived signed URLs to authorized users. The 1 MiB stored-file cap helps conserve storage; total Supabase project storage is still subject to its plan quota.
 
 ## 6.1 Share Pending Reports with the UNG Community
 
