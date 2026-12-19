@@ -51,7 +51,8 @@ export const BLUEPRINT_LIMITS = {
   MAX_COMMENT_LENGTH: 600,
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   CODE_PATTERN: /^[A-Z0-9-]+$/,
-  MAX_PHOTO_BYTES: 1 * 1024 * 1024,
+  MAX_SOURCE_PHOTO_BYTES: 5 * 1024 * 1024,
+  MAX_STORED_PHOTO_BYTES: 1 * 1024 * 1024,
 } as const;
 
 export const ALLOWED_CAMPUS_DOMAIN = 'mahasiswa.ung.ac.id';
