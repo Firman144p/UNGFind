@@ -130,7 +130,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <span>
                   {busy
                     ? 'Mengarahkan ke Google...'
-                    : 'Masuk dengan akun @mahasiswa.ung.ac.id'}
+                    : 'Masuk dengan Google'}
                 </span>
               </button>
 
@@ -391,11 +391,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       </>
                     ) : (
                       <>
-                        Akses hanya tersedia untuk akun Google mahasiswa dengan domain{' '}
+                        Mahasiswa masuk dengan akun{' '}
                         <span className="font-mono text-mono-sm text-light-on-surface">
                           @mahasiswa.ung.ac.id
                         </span>
-                        . Kata sandi Google tidak pernah diminta.
+                        . Administrator yang ditunjuk menggunakan akun Google admin yang telah didaftarkan. Kata sandi Google tidak pernah diminta.
                       </>
                     )}
                   </span>
