@@ -127,6 +127,9 @@ async function compressPhoto(file: File): Promise<Blob> {
   if (!allowedTypes.includes(file.type)) {
     throw new StorageUploadError('Format gambar tidak didukung. Pilih foto JPG, PNG, atau WebP.');
   }
+  if (file.size > BLUEPRINT_LIMITS.MAX_SOURCE_PHOTO_BYTES) {
+    throw new StorageUploadError('Foto yang dipilih lebih dari 5 MB. Pilih gambar yang lebih kecil.');
+  }
 
   let bitmap: ImageBitmap;
   try {
@@ -136,24 +139,26 @@ async function compressPhoto(file: File): Promise<Blob> {
   }
 
   try {
-    const maxSide = 1440;
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext('2d');
     if (!context) throw new StorageUploadError('Kompresi gambar tidak tersedia di peramban ini.');
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
-    for (const quality of [0.82, 0.72, 0.62, 0.52, 0.42]) {
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/webp', quality)
-      );
-      if (blob?.type === 'image/webp' && blob.size <= BLUEPRINT_LIMITS.MAX_PHOTO_BYTES) {
-        return blob;
+    for (const sideLimit of [1600, 1280, 1024, 900]) {
+      const scale = Math.min(1, sideLimit / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+      for (const quality of [0.82, 0.72, 0.62, 0.52, 0.42]) {
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, 'image/webp', quality)
+        );
+        if (blob?.type === 'image/webp' && blob.size <= BLUEPRINT_LIMITS.MAX_STORED_PHOTO_BYTES) {
+          return blob;
+        }
       }
     }
-    throw new StorageUploadError('Ukuran gambar masih lebih dari 1 MB setelah dikompresi. Pilih foto yang lebih kecil atau sederhana.');
+    throw new StorageUploadError('Foto tidak dapat dikompresi hingga di bawah 1 MB. Pilih foto lain atau yang lebih sederhana.');
   } finally {
     bitmap.close();
   }
