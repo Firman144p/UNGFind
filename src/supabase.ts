@@ -40,7 +40,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 export function requireSupabaseClient(): SupabaseClient {
   if (!supabase) {
     throw new Error(
-      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment variables.'
+      'Supabase belum dikonfigurasi. Atur VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY pada variabel lingkungan Anda.'
     );
   }
   return supabase;
@@ -71,7 +71,7 @@ export async function checkGoogleProviderEnabled(): Promise<boolean> {
 }
 
 export function formatReadableError(error: unknown): string {
-  if (!error) return 'An unexpected error occurred.';
+  if (!error) return 'Terjadi kesalahan yang tidak terduga.';
 
   const errObj =
     typeof error === 'object' && error !== null
@@ -89,25 +89,25 @@ export function formatReadableError(error: unknown): string {
   const lower = raw.toLowerCase();
 
   if (code === '42501' || lower.includes('row-level security') || lower.includes('permission denied')) {
-    return 'Permission denied by database Row Level Security. Ensure you are signed in with a verified UNG Google account (@ung.ac.id or an official subdomain such as @mahasiswa.ung.ac.id) and have the required role.';
+    return 'Akses ditolak oleh kebijakan Row Level Security basis data. Pastikan Anda masuk menggunakan akun Google mahasiswa UNG terverifikasi (@mahasiswa.ung.ac.id) dan memiliki peran yang diperlukan.';
   }
-  if (lower.includes('unauthorized')) {
+  if (lower.includes('unauthorized') || lower.includes('akses ditolak')) {
     return raw;
   }
   if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('fetcherror')) {
-    return 'Network error: Unable to reach Supabase. Please check your connection and Supabase URL.';
+    return 'Kesalahan jaringan: Tidak dapat menghubungi Supabase. Periksa koneksi internet dan URL Supabase Anda.';
   }
   if (lower.includes('oauth') && lower.includes('cancel')) {
-    return 'Google sign-in was cancelled before completing.';
+    return 'Proses masuk Google dibatalkan sebelum selesai.';
   }
   if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
-    return 'Google OAuth is not enabled yet in your Supabase project Authentication settings.';
+    return 'Google OAuth belum diaktifkan di pengaturan Authentication proyek Supabase Anda.';
   }
-  if (lower.includes('supabase is not configured')) {
+  if (lower.includes('supabase is not configured') || lower.includes('supabase belum dikonfigurasi')) {
     return raw;
   }
 
-  return raw || 'An unexpected error occurred.';
+  return raw || 'Terjadi kesalahan yang tidak terduga.';
 }
 
 export class StorageUploadError extends Error {
@@ -125,14 +125,14 @@ export interface UploadedPhotoResult {
 async function compressPhoto(file: File): Promise<Blob> {
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
   if (!allowedTypes.includes(file.type)) {
-    throw new StorageUploadError('Unsupported image format. Choose a JPG, PNG, or WebP photo.');
+    throw new StorageUploadError('Format gambar tidak didukung. Pilih foto JPG, PNG, atau WebP.');
   }
 
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new StorageUploadError('This image could not be opened. Choose another JPG, PNG, or WebP photo.');
+    throw new StorageUploadError('Gambar tidak dapat dibuka. Pilih foto JPG, PNG, atau WebP lainnya.');
   }
 
   try {
@@ -142,7 +142,7 @@ async function compressPhoto(file: File): Promise<Blob> {
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext('2d');
-    if (!context) throw new StorageUploadError('Image compression is unavailable in this browser.');
+    if (!context) throw new StorageUploadError('Kompresi gambar tidak tersedia di peramban ini.');
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
     for (const quality of [0.82, 0.72, 0.62, 0.52, 0.42]) {
@@ -153,7 +153,7 @@ async function compressPhoto(file: File): Promise<Blob> {
         return blob;
       }
     }
-    throw new StorageUploadError('This image is still larger than 1 MB after compression. Choose a simpler or smaller photo.');
+    throw new StorageUploadError('Ukuran gambar masih lebih dari 1 MB setelah dikompresi. Pilih foto yang lebih kecil atau sederhana.');
   } finally {
     bitmap.close();
   }
@@ -166,7 +166,7 @@ export async function uploadReportPhoto(
 ): Promise<UploadedPhotoResult> {
   if (!supabase || !isStorageConfigured) {
     throw new StorageUploadError(
-      'Optional photo upload is currently disabled because Supabase Storage is not configured. Remove the photo and submit your report without an image.'
+      'Unggah foto opsional saat ini dinonaktifkan karena Supabase Storage belum dikonfigurasi. Hapus foto untuk mengirim laporan tanpa gambar.'
     );
   }
 
@@ -185,8 +185,8 @@ export async function uploadReportPhoto(
     if (error || !data) {
       throw new StorageUploadError(
         error?.message
-          ? `Photo upload unavailable (${error.message}). Remove the photo to submit your report without an image.`
-          : 'Photo upload is unavailable (bucket or storage policies may not be set up). Remove the photo to continue.'
+          ? `Unggah foto tidak tersedia (${error.message}). Hapus foto untuk mengirim laporan tanpa gambar.`
+          : 'Unggah foto tidak tersedia (bucket atau kebijakan penyimpanan mungkin belum diatur). Hapus foto untuk melanjutkan.'
       );
     }
 
@@ -204,7 +204,7 @@ export async function uploadReportPhoto(
     setTimeout(() => {
       reject(
         new StorageUploadError(
-          'Photo upload timed out or Storage bucket is unavailable. Remove the photo to continue submitting without an image.'
+          'Waktu unggah foto habis atau bucket Storage tidak tersedia. Hapus foto untuk melanjutkan pengiriman tanpa gambar.'
         )
       );
     }, 12000);

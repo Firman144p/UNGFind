@@ -14,6 +14,7 @@ interface BrowseReportsProps {
   reports: ReportItem[];
   loading: boolean;
   initialKeyword?: string;
+  previewMode?: boolean;
   onNavigate: (route: AppRoute) => void;
   onOpenReport: (reportId: string, demoItem?: ReportItem) => void;
 }
@@ -22,6 +23,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
   reports,
   loading,
   initialKeyword = '',
+  previewMode = false,
   onNavigate,
   onOpenReport,
 }) => {
@@ -33,7 +35,8 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
   const [dateRange, setDateRange] = useState('');
   const [exactDate, setExactDate] = useState('');
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
-  const [showDemoCatalog, setShowDemoCatalog] = useState(false);
+  const [showDemoCatalog, setShowDemoCatalog] = useState(previewMode);
+  const isShowingDemo = previewMode || showDemoCatalog;
 
   const publicReports = useMemo(
     () =>
@@ -59,7 +62,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
   );
 
   const filteredReports = useMemo(() => {
-    const source = showDemoCatalog ? DEMO_CATALOG_REPORTS : publicReports;
+    const source = isShowingDemo ? DEMO_CATALOG_REPORTS : publicReports;
     const q = keyword.trim().toLowerCase();
     const now = Date.now();
 
@@ -101,7 +104,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
         : a.createdAtMs - b.createdAtMs;
     });
   }, [
-    showDemoCatalog,
+    isShowingDemo,
     publicReports,
     keyword,
     typeFilter,
@@ -135,22 +138,22 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             onClick={() => onNavigate('home')}
             className="hover:text-light-primary"
           >
-            Home
+            Beranda
           </button>
           <span aria-hidden="true">/</span>
-          <span className="text-light-on-surface font-semibold">Browse Reports</span>
+          <span className="text-light-on-surface font-semibold">Jelajahi Laporan</span>
         </nav>
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
-                Browse reports
+                Jelajahi laporan
               </h1>
-              {showDemoCatalog && <DemoTag />}
+              {isShowingDemo && <DemoTag />}
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Search lost and found notices shared by verified UNG users across campuses.
+              Cari laporan barang hilang dan ditemukan dari mahasiswa UNG di seluruh area kampus.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -158,7 +161,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               htmlFor="sort-select"
               className="font-body text-label-md text-light-on-surface-variant"
             >
-              Sort:
+              Urutkan:
             </label>
             <select
               id="sort-select"
@@ -166,15 +169,15 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
               className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 pl-3 pr-8 min-h-[40px]"
             >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
             </select>
           </div>
         </div>
       </div>
 
       <section
-        aria-label="Search and filters"
+        aria-label="Pencarian dan filter"
         className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-6 flex flex-col gap-4"
       >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
@@ -189,8 +192,8 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               type="search"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Search item name or description..."
-              aria-label="Search by item name and description"
+              placeholder="Cari nama barang atau deskripsi..."
+              aria-label="Cari berdasarkan nama barang dan deskripsi"
               className="w-full pl-10 pr-3 py-2.5 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             />
           </div>
@@ -199,12 +202,12 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              aria-label="Report type"
+              aria-label="Jenis laporan"
               className="w-full py-2.5 px-3 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             >
-              <option value="">All types</option>
-              <option value="Lost">Lost</option>
-              <option value="Found">Found</option>
+              <option value="">Semua jenis</option>
+              <option value="Lost">Hilang</option>
+              <option value="Found">Ditemukan</option>
             </select>
           </div>
 
@@ -212,10 +215,10 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              aria-label="Item category"
+              aria-label="Kategori barang"
               className="w-full py-2.5 px-3 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             >
-              <option value="">All categories</option>
+              <option value="">Semua kategori</option>
               {ITEM_CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
@@ -228,10 +231,10 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             <select
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
-              aria-label="Campus location"
+              aria-label="Lokasi kampus"
               className="w-full py-2.5 px-3 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             >
-              <option value="">All locations</option>
+              <option value="">Semua lokasi</option>
               {CAMPUS_AREAS.map((area) => (
                 <option key={area} value={area}>
                   {area}
@@ -244,14 +247,14 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Report status"
+              aria-label="Status laporan"
               className="w-full py-2.5 px-3 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             >
-              <option value="">All statuses</option>
-              <option value="Pending Review">Pending Review</option>
-              <option value="Active">Active</option>
-              <option value="Claim Submitted">Claim Submitted</option>
-              <option value="Resolved">Resolved</option>
+              <option value="">Semua status</option>
+              <option value="Pending Review">Menunggu Tinjauan</option>
+              <option value="Active">Aktif</option>
+              <option value="Claim Submitted">Klaim Diajukan</option>
+              <option value="Resolved">Selesai</option>
             </select>
           </div>
         </div>
@@ -262,7 +265,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               htmlFor="filter-date"
               className="font-body text-body-sm text-light-on-surface-variant"
             >
-              Date:
+              Tanggal:
             </label>
             <select
               id="filter-date"
@@ -273,35 +276,36 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               }}
               className="py-1.5 px-3 min-h-[38px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
             >
-              <option value="">Any date</option>
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="exact">Specific date</option>
+              <option value="">Semua tanggal</option>
+              <option value="7d">7 hari terakhir</option>
+              <option value="30d">30 hari terakhir</option>
+              <option value="exact">Tanggal tertentu</option>
             </select>
             {dateRange === 'exact' && (
               <input
                 type="date"
-                aria-label="Specific incident date"
+                aria-label="Tanggal kejadian spesifik"
                 value={exactDate}
                 onChange={(e) => setExactDate(e.target.value)}
                 className="py-1.5 px-3 min-h-[38px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm"
               />
             )}
             <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              Showing {filteredReports.length}{' '}
-              {showDemoCatalog ? 'demo' : 'campus'}{' '}
-              {filteredReports.length === 1 ? 'report' : 'reports'}
+              Menampilkan {filteredReports.length} laporan{' '}
+              {isShowingDemo ? 'demo' : 'kampus'}
             </span>
           </div>
 
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setShowDemoCatalog((prev) => !prev)}
-              className="font-body text-label-md text-light-on-surface-variant hover:text-light-primary underline whitespace-nowrap"
-            >
-              {showDemoCatalog ? 'Back to real reports' : 'Inspect labeled demo catalog'}
-            </button>
+            {!previewMode && (
+              <button
+                type="button"
+                onClick={() => setShowDemoCatalog((prev) => !prev)}
+                className="font-body text-label-md text-light-on-surface-variant hover:text-light-primary underline whitespace-nowrap"
+              >
+                {showDemoCatalog ? 'Kembali ke laporan asli' : 'Lihat katalog demo'}
+              </button>
+            )}
             <button
               type="button"
               onClick={clearAll}
@@ -311,32 +315,34 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 filter_alt_off
               </span>
-              <span>Clear filters</span>
+              <span>Hapus filter</span>
             </button>
           </div>
         </div>
       </section>
 
-      {showDemoCatalog && (
+      {isShowingDemo && (
         <div
           role="note"
           className="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 px-4 py-3 flex items-center justify-between gap-3"
         >
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Viewing isolated <strong className="text-light-on-surface">Demo Data</strong> examples. Real campus submissions are not mixed with these records.
+            Menampilkan contoh <strong className="text-light-on-surface">Data Demo</strong> yang terpisah. Laporan asli kampus tidak dicampur dengan data ini.
           </span>
-          <button
-            type="button"
-            onClick={() => setShowDemoCatalog(false)}
-            className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap"
-          >
-            Return to real reports
-          </button>
+          {!previewMode && (
+            <button
+              type="button"
+              onClick={() => setShowDemoCatalog(false)}
+              className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap"
+            >
+              Kembali ke laporan asli
+            </button>
+          )}
         </div>
       )}
 
-      <section aria-label="Report results">
-        {loading && !showDemoCatalog ? (
+      <section aria-label="Hasil laporan">
+        {loading && !isShowingDemo ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {[1, 2, 3].map((slot) => (
               <div
@@ -363,13 +369,13 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             <div className="flex flex-col gap-1 max-w-md">
               <h2 className="font-headline text-headline-sm text-light-on-surface">
                 {hasActiveFilters
-                  ? 'No matching reports found'
-                  : 'No reports yet'}
+                  ? 'Tidak ada laporan yang cocok'
+                  : 'Belum ada laporan'}
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 {hasActiveFilters
-                  ? 'Try broadening your search keyword or clearing one or more active filters.'
-                  : 'Reports awaiting review are marked Pending Review. Rejected reports and private verification details remain hidden from other users.'}
+                  ? 'Coba perluas kata kunci pencarian atau hapus salah satu filter aktif.'
+                  : 'Laporan yang menunggu peninjauan ditandai Menunggu Tinjauan. Laporan yang ditolak dan detail verifikasi pribadi tetap disembunyikan dari pengguna lain.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -379,23 +385,35 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
                   onClick={clearAll}
                   className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
                 >
-                  Clear all filters
+                  Hapus semua filter
                 </button>
               ) : (
                 <>
                   <button
                     type="button"
+                    disabled={previewMode}
+                    title={
+                      previewMode
+                        ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                        : undefined
+                    }
                     onClick={() => onNavigate('report-lost')}
-                    className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+                    className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Report a Lost Item
+                    Laporkan Barang Hilang
                   </button>
                   <button
                     type="button"
+                    disabled={previewMode}
+                    title={
+                      previewMode
+                        ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                        : undefined
+                    }
                     onClick={() => onNavigate('report-found')}
-                    className="px-5 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+                    className="px-5 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Report a Found Item
+                    Laporkan Barang Ditemukan
                   </button>
                 </>
               )}
@@ -461,7 +479,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
                         : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
                     }`}
                   >
-                    View Details
+                    Lihat Detail
                   </button>
                 </div>
               </article>

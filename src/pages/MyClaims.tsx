@@ -7,6 +7,7 @@ interface MyClaimsProps {
   claims: ClaimItem[];
   loading: boolean;
   error?: string | null;
+  previewMode?: boolean;
   onRetry?: () => void;
   onNavigate: (route: AppRoute) => void;
   onOpenReport: (reportId: string) => void;
@@ -18,7 +19,7 @@ interface MyClaimsProps {
 }
 
 function formatMs(ms: number): string {
-  return new Date(ms).toLocaleDateString('en-US', {
+  return new Date(ms).toLocaleDateString('id-ID', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -29,6 +30,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
   claims,
   loading,
   error,
+  previewMode = false,
   onRetry,
   onNavigate,
   onOpenReport,
@@ -42,7 +44,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
 
   const handleSaveAdditional = async (claim: ClaimItem) => {
     if (additionalEvidence.trim().length < 5) {
-      setResubmitError('Please provide at least 5 characters of ownership evidence.');
+      setResubmitError('Berikan setidaknya 5 karakter bukti kepemilikan.');
       return;
     }
     setSavingId(claim.id);
@@ -68,10 +70,10 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
-            My Claims
+            Klaim Saya
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Track your private ownership claims. Every claim must be reviewed and approved by an authorized administrator before a handover is scheduled.
+            Pantau klaim kepemilikan pribadi Anda. Setiap klaim harus ditinjau dan disetujui administrator resmi sebelum serah terima dijadwalkan.
           </p>
         </div>
         <button
@@ -79,12 +81,12 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
           onClick={() => onNavigate('browse')}
           className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
         >
-          Browse Found Items
+          Jelajahi Barang Temuan
         </button>
       </div>
 
       {loading ? (
-        <section className="flex flex-col gap-4" aria-label="Loading claims">
+        <section className="flex flex-col gap-4" aria-label="Memuat klaim">
           {[1, 2].map((slot) => (
             <div
               key={slot}
@@ -106,7 +108,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
           </span>
           <div className="flex flex-col gap-1 max-w-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
-              Unable to load your claims
+              Gagal memuat klaim Anda
             </h2>
             <p className="font-body text-body-sm text-light-on-error-container">{error}</p>
           </div>
@@ -116,7 +118,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
               onClick={onRetry}
               className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
             >
-              Retry
+              Coba Lagi
             </button>
           )}
         </section>
@@ -130,10 +132,10 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
           </div>
           <div className="flex flex-col gap-1 max-w-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
-              No claims submitted yet
+              Belum ada klaim yang diajukan
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              If you recognize an item in Browse Reports, open the found-item report and select “Submit a Claim”. Claims must be reviewed and approved before handover.
+              Jika Anda mengenali barang di halaman Jelajahi Laporan, buka laporan barang ditemukan tersebut lalu pilih “Ajukan Klaim”. Klaim harus ditinjau dan disetujui sebelum serah terima.
             </p>
           </div>
           <button
@@ -141,7 +143,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
             onClick={() => onNavigate('browse')}
             className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
           >
-            Browse Found Items
+            Jelajahi Barang Temuan
           </button>
         </section>
       ) : (
@@ -154,14 +156,14 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                    Claim #{claim.claimCode}
+                    Klaim #{claim.claimCode}
                   </span>
                   <ClaimStatusTag status={claim.status} />
                 </div>
                 <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
                   {claim.status === 'Completed' && claim.handoverDate
-                    ? `Handed over ${claim.handoverDate}`
-                    : `Submitted ${formatMs(claim.createdAtMs)}`}
+                    ? `Diserahkan ${claim.handoverDate}`
+                    : `Diajukan ${formatMs(claim.createdAtMs)}`}
                 </span>
               </div>
 
@@ -173,19 +175,19 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
                 {claim.adminNote
                   ? claim.adminNote
                   : claim.status === 'Pending Review'
-                  ? 'An administrator is reviewing your private ownership description. Handover occurs only after verification and approval.'
+                  ? 'Administrator sedang meninjau deskripsi kepemilikan pribadi Anda. Serah terima dilakukan hanya setelah verifikasi dan persetujuan.'
                   : claim.status === 'More Information Needed'
-                  ? 'Staff requested an additional detail before approving handover.'
+                  ? 'Petugas meminta detail tambahan sebelum menyetujui serah terima.'
                   : claim.status === 'Approved'
-                  ? 'Your ownership claim has been approved. Bring your UNG ID card to coordinate handover.'
+                  ? 'Klaim kepemilikan Anda telah disetujui. Bawa kartu identitas UNG Anda untuk koordinasi serah terima.'
                   : claim.status === 'Rejected'
-                  ? 'The submitted details did not match the private verification notes on record.'
-                  : 'Verified by staff and handed over.'}
+                  ? 'Detail yang diajukan tidak cocok dengan catatan verifikasi pribadi yang tersimpan.'
+                  : 'Telah diverifikasi petugas dan diserahterimakan.'}
               </p>
 
               <div className="rounded-md bg-light-surface-container-low border border-light-outline-variant/50 p-3 font-body text-body-sm text-light-on-surface-variant">
                 <span className="font-semibold text-light-on-surface">
-                  Your private evidence:
+                  Bukti pribadi Anda:
                 </span>{' '}
                 {claim.evidence}
               </div>
@@ -203,7 +205,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
                         htmlFor={`extra-ev-${claim.id}`}
                         className="font-body text-label-md text-light-on-surface"
                       >
-                        Provide updated ownership details
+                        Berikan pembaruan detail kepemilikan
                       </label>
                       <textarea
                         id={`extra-ev-${claim.id}`}
@@ -212,13 +214,13 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
                         value={additionalEvidence}
                         onChange={(e) => setAdditionalEvidence(e.target.value)}
                         className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
-                        placeholder="Add the requested serial number, engraving, or pairing name..."
+                        placeholder="Tambahkan nomor seri, ukiran, atau detail khusus yang diminta..."
                       />
                       <label
                         htmlFor={`extra-ctx-${claim.id}`}
                         className="font-body text-label-sm text-light-on-surface"
                       >
-                        Last seen context (optional)
+                        Konteks terakhir terlihat (opsional)
                       </label>
                       <input
                         id={`extra-ctx-${claim.id}`}
@@ -238,30 +240,36 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
                           }}
                           className="px-3.5 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm"
                         >
-                          Cancel
+                          Batal
                         </button>
                         <button
                           type="button"
-                          disabled={savingId === claim.id}
+                          disabled={previewMode || savingId === claim.id}
                           onClick={() => handleSaveAdditional(claim)}
-                          className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-sm disabled:opacity-60"
+                          className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-sm disabled:opacity-60 disabled:cursor-not-allowed"
                         >
-                          {savingId === claim.id ? 'Sending...' : 'Submit Updated Evidence'}
+                          {savingId === claim.id ? 'Mengirim...' : 'Kirim Pembaruan Bukti'}
                         </button>
                       </div>
                     </div>
                   ) : (
                     <button
                       type="button"
+                      disabled={previewMode}
+                      title={
+                        previewMode
+                          ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                          : undefined
+                      }
                       onClick={() => {
                         setEditingClaimId(claim.id);
                         setAdditionalEvidence(claim.evidence);
                         setAdditionalContext(claim.lastSeenContext || '');
                         setResubmitError(null);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <span>Provide Additional Details</span>
+                      <span>Berikan Detail Tambahan</span>
                     </button>
                   )}
                 </div>
@@ -273,7 +281,7 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
                   onClick={() => onOpenReport(claim.reportId)}
                   className="font-body text-label-md text-light-primary hover:underline"
                 >
-                  View item report →
+                  Lihat laporan barang →
                 </button>
               </div>
             </article>

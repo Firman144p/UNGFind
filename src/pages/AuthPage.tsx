@@ -14,6 +14,7 @@ interface AuthPageProps {
   onModeChange: (mode: 'sign-in' | 'sign-up') => void;
   onGoogleSignIn: () => void;
   onChooseAnotherGoogleAccount?: () => void;
+  onEnterPreview?: () => void;
 }
 
 function isEmbeddedPreviewFrame(): boolean {
@@ -34,6 +35,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onModeChange,
   onGoogleSignIn,
   onChooseAnotherGoogleAccount,
+  onEnterPreview,
 }) => {
   const isEmbeddedPreview = React.useMemo(() => isEmbeddedPreviewFrame(), []);
   const handleSelectAnotherAccount = onChooseAnotherGoogleAccount ?? onGoogleSignIn;
@@ -76,16 +78,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 role="status"
                 className="inline-flex items-center px-3 py-1 rounded-full bg-light-error-container text-light-on-error-container font-body text-label-sm"
               >
-                UNG accounts only
+                Khusus @mahasiswa.ung.ac.id
               </span>
             </div>
 
             <header className="flex flex-col gap-2">
               <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface text-balance">
-                Access isn’t available yet
+                Akses belum tersedia
               </h1>
               <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-                This service is currently limited to UNG Google accounts on @ung.ac.id and official subdomains such as @mahasiswa.ung.ac.id. Please sign in with your UNG Google account.
+                Layanan ini hanya mendukung akun Google mahasiswa UNG dengan domain{' '}
+                <span className="font-mono text-mono-sm text-light-on-surface">
+                  @mahasiswa.ung.ac.id
+                </span>
+                . Silakan masuk kembali menggunakan akun{' '}
+                <span className="font-mono text-mono-sm text-light-on-surface">
+                  @mahasiswa.ung.ac.id
+                </span>{' '}
+                Anda.
               </p>
             </header>
 
@@ -97,7 +107,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
                   <div className="min-w-0">
                     <div className="font-body text-label-sm text-light-on-surface-variant">
-                      Signed-out Google account
+                      Akun Google yang dikeluarkan
                     </div>
                     <div className="font-mono text-mono-sm text-light-on-surface truncate">
                       {attemptedEmail}
@@ -117,7 +127,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   refresh
                 </span>
-                <span>{busy ? 'Redirecting to Google...' : 'Try another Google account'}</span>
+                <span>
+                  {busy
+                    ? 'Mengarahkan ke Google...'
+                    : 'Masuk dengan akun @mahasiswa.ung.ac.id'}
+                </span>
               </button>
 
               {isEmbeddedPreview && (
@@ -125,7 +139,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   role="note"
                   className="font-body text-body-sm text-light-on-surface-variant text-center px-2"
                 >
-                  Using an embedded preview? If Google sign-in cannot complete here, test login from the deployed site in a normal browser tab.
+                  Membuka dari pratinjau tersemat? Jika login Google tidak dapat diselesaikan di sini, silakan coba melalui tab peramban biasa pada situs yang sudah dipublikasikan.
                 </p>
               )}
 
@@ -138,7 +152,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     arrow_back
                   </span>
-                  <span>Back to sign in</span>
+                  <span>Kembali ke halaman masuk</span>
                 </button>
               </div>
             </footer>
@@ -148,10 +162,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <footer className="w-full py-4 px-4 sm:px-6 border-t border-light-outline-variant/40 bg-light-surface-container-lowest">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-light-on-surface-variant">
             <span className="font-body text-body-sm">
-              UNG Find · Version {APP_VERSION}
+              UNG Find · Versi {APP_VERSION}
             </span>
             <span className="font-body text-body-sm">
-              Campus domain verification required
+              Wajib verifikasi domain @mahasiswa.ung.ac.id
             </span>
           </div>
         </footer>
@@ -189,20 +203,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             <div className="rounded-xl bg-light-surface-container-low border border-light-outline-variant/50 p-4 sm:p-6 flex flex-col gap-4">
               <SafeImage
                 src={HERO_CAMPUS_IMAGE}
-                alt="Minimalist illustration of campus belongings including a backpack, student ID card, and keys"
+                alt="Ilustrasi minimalis perlengkapan kampus seperti ransel, kartu mahasiswa, dan kunci"
                 className="w-full h-52 sm:h-72 object-cover rounded-lg"
                 fallbackIcon="travel_explore"
               />
               <div className="flex flex-col gap-1 px-1">
                 <h2 className="font-headline text-headline-sm text-light-on-surface text-balance">
                   {isSignUp
-                    ? 'One campus account, no extra passwords'
-                    : 'Helping belongings find their way back'}
+                    ? 'Satu akun kampus, tanpa kata sandi tambahan'
+                    : 'Membantu barang kembali ke pemiliknya'}
                 </h2>
                 <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
                   {isSignUp
-                    ? 'Sign up directly using your verified UNG Google account to report lost or found belongings across campus.'
-                    : 'Report found items or search for misplaced essentials across Universitas Negeri Gorontalo campuses.'}
+                    ? 'Daftar langsung menggunakan akun Google mahasiswa UNG (@mahasiswa.ung.ac.id) untuk melaporkan barang hilang atau ditemukan di lingkungan kampus.'
+                    : 'Laporkan barang temuan atau cari barang yang hilang di seluruh area kampus Universitas Negeri Gorontalo.'}
                 </p>
               </div>
             </div>
@@ -211,7 +225,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <section className="lg:col-span-6 flex justify-center lg:justify-end">
             <article className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 shadow-[0_12px_36px_-12px_rgba(0,67,105,0.10)] flex flex-col gap-6">
               <nav
-                aria-label="Authentication mode"
+                aria-label="Mode autentikasi"
                 className="flex items-center gap-4 border-b border-light-outline-variant/40 pb-2"
               >
                 <button
@@ -224,7 +238,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       : 'text-light-on-surface-variant hover:text-light-primary'
                   }`}
                 >
-                  Sign in
+                  Masuk
                 </button>
                 <button
                   type="button"
@@ -236,18 +250,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       : 'text-light-on-surface-variant hover:text-light-primary'
                   }`}
                 >
-                  Sign up
+                  Daftar
                 </button>
               </nav>
 
               <header className="flex flex-col gap-2">
                 <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface text-balance">
-                  {isSignUp ? 'Create your UNG Find account' : 'Welcome to UNG Find'}
+                  {isSignUp ? 'Buat akun UNG Find' : 'Selamat datang di UNG Find'}
                 </h1>
                 <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
                   {isSignUp
-                    ? 'A lost-and-found platform for UNG students, lecturers, and staff. Get started using your UNG Google account.'
-                    : 'A lost-and-found platform for UNG students, lecturers, and staff.'}
+                    ? 'Platform barang hilang dan ditemukan untuk mahasiswa UNG. Mulai dengan akun Google @mahasiswa.ung.ac.id Anda.'
+                    : 'Platform barang hilang dan ditemukan khusus mahasiswa Universitas Negeri Gorontalo.'}
                 </p>
               </header>
 
@@ -263,10 +277,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     settings_alert
                   </span>
                   <div className="font-body text-body-sm flex flex-col gap-1">
-                    <span className="font-semibold">Supabase setup required</span>
+                    <span className="font-semibold">Konfigurasi Supabase diperlukan</span>
                     <span>
-                      Add <span className="font-mono text-mono-sm">VITE_SUPABASE_URL</span> and{' '}
-                      <span className="font-mono text-mono-sm">VITE_SUPABASE_ANON_KEY</span> in your environment configuration, enable Google OAuth in Supabase, and run the SQL migrations in{' '}
+                      Tambahkan <span className="font-mono text-mono-sm">VITE_SUPABASE_URL</span> dan{' '}
+                      <span className="font-mono text-mono-sm">VITE_SUPABASE_ANON_KEY</span> pada konfigurasi lingkungan Anda, aktifkan Google OAuth di Supabase, lalu jalankan migrasi SQL di{' '}
                       <span className="font-mono text-mono-sm">supabase/migrations/</span>.
                     </span>
                   </div>
@@ -335,24 +349,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </span>
                   <span>
                     {busy
-                      ? 'Redirecting to Google...'
+                      ? 'Mengarahkan ke Google...'
                       : isSignUp
-                      ? 'Sign up with Google'
-                      : 'Continue with Google'}
+                      ? 'Daftar dengan @mahasiswa.ung.ac.id'
+                      : 'Masuk dengan @mahasiswa.ung.ac.id'}
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleSelectAnotherAccount}
-                  disabled={busy || !isSupabaseConfigured}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] rounded-md text-light-primary hover:bg-sky-tint/40 hover:underline font-body text-label-md transition-colors disabled:opacity-60 disabled:pointer-events-none text-center"
-                >
-                  <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
-                    switch_account
-                  </span>
-                  <span>Using the wrong account? Choose another Google account</span>
-                </button>
+                {onEnterPreview && (
+                  <button
+                    type="button"
+                    onClick={onEnterPreview}
+                    disabled={busy}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-body text-label-md hover:bg-light-surface-container transition-colors disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      visibility
+                    </span>
+                    <span>Pratinjau Beranda (Hanya Lihat)</span>
+                  </button>
+                )}
 
                 <div
                   role="note"
@@ -367,27 +383,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <span className="font-body text-body-sm text-light-on-surface-variant">
                     {isSignUp ? (
                       <>
-                        Only Google accounts on{' '}
-                        <span className="font-mono text-mono-sm text-light-on-surface">
-                          @ung.ac.id
-                        </span>{' '}
-                        and official subdomains such as{' '}
+                        Hanya akun Google mahasiswa dengan domain{' '}
                         <span className="font-mono text-mono-sm text-light-on-surface">
                           @mahasiswa.ung.ac.id
                         </span>{' '}
-                        are permitted. Google passwords are never requested here.
+                        yang diizinkan. Kata sandi Google tidak pernah diminta di sini.
                       </>
                     ) : (
                       <>
-                        Access is limited to UNG Google accounts on{' '}
-                        <span className="font-mono text-mono-sm text-light-on-surface">
-                          @ung.ac.id
-                        </span>{' '}
-                        and official subdomains such as{' '}
+                        Akses hanya tersedia untuk akun Google mahasiswa dengan domain{' '}
                         <span className="font-mono text-mono-sm text-light-on-surface">
                           @mahasiswa.ung.ac.id
                         </span>
-                        . Google passwords are never requested.
+                        . Kata sandi Google tidak pernah diminta.
                       </>
                     )}
                   </span>
@@ -405,7 +413,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       open_in_new
                     </span>
                     <span className="font-body text-body-sm text-light-on-surface-variant">
-                      Google sign-in may be blocked inside the embedded preview frame. If login does not complete here, please test it from the deployed site in a normal browser tab.
+                      Login Google mungkin diblokir di dalam pratinjau tersemat. Jika proses masuk tidak selesai di sini, silakan buka situs yang sudah dipublikasikan di tab peramban biasa.
                     </span>
                   </div>
                 )}
@@ -413,14 +421,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               <footer className="pt-2 border-t border-light-outline-variant/40 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-body text-body-sm text-light-on-surface-variant">
-                  {isSignUp ? 'Already have an account?' : 'New to UNG Find?'}
+                  {isSignUp ? 'Sudah punya akun?' : 'Baru di UNG Find?'}
                 </span>
                 <button
                   type="button"
                   onClick={() => onModeChange(isSignUp ? 'sign-in' : 'sign-up')}
                   className="font-body text-label-lg text-light-primary hover:underline rounded-sm py-1 px-2 min-h-[40px]"
                 >
-                  {isSignUp ? 'Sign in' : 'Sign up'}
+                  {isSignUp ? 'Masuk' : 'Daftar'}
                 </button>
               </footer>
             </article>
@@ -431,10 +439,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       <footer className="w-full py-4 px-4 sm:px-6 border-t border-light-outline-variant/40 bg-light-surface-container-lowest">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-light-on-surface-variant">
           <span className="font-body text-body-sm">
-            UNG Find · Version {APP_VERSION} · Universitas Negeri Gorontalo
+            UNG Find · Versi {APP_VERSION} · Universitas Negeri Gorontalo
           </span>
           <span className="font-body text-body-sm">
-            Campus Lost &amp; Found Registry
+            Sistem Barang Hilang &amp; Ditemukan Kampus
           </span>
         </div>
       </footer>

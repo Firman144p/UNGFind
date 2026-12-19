@@ -50,7 +50,7 @@ export const BLUEPRINT_LIMITS = {
   MAX_PHOTO_BYTES: 1 * 1024 * 1024,
 } as const;
 
-export const ALLOWED_CAMPUS_DOMAIN = 'ung.ac.id';
+export const ALLOWED_CAMPUS_DOMAIN = 'mahasiswa.ung.ac.id';
 
 export function isUngCampusEmail(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -67,32 +67,58 @@ export function isUngCampusEmail(email: string | null | undefined): boolean {
     return false;
   }
 
-  return domain === 'ung.ac.id' || domain.endsWith('.ung.ac.id');
+  return domain === ALLOWED_CAMPUS_DOMAIN;
 }
 
 export const AFFILIATION_OPTIONS: { value: UserAffiliation; label: string }[] = [
-  { value: 'student', label: 'Student' },
-  { value: 'lecturer', label: 'Lecturer' },
-  { value: 'staff', label: 'Staff' },
+  { value: 'student', label: 'Mahasiswa' },
+  { value: 'lecturer', label: 'Dosen' },
+  { value: 'staff', label: 'Staf' },
 ];
 
 export const CAMPUS_AREAS = [
-  'Central Library',
-  'Faculty of Engineering',
+  'Perpustakaan Pusat',
+  'Fakultas Teknik',
   'Student Center',
-  'Rectorate Plaza',
-  'Faculty of Mathematics & Science',
-  'Campus Mosque',
+  'Plaza Rektorat',
+  'Fakultas Matematika & IPA',
+  'Masjid Kampus',
 ] as const;
 
 export const ITEM_CATEGORIES: { value: ItemCategory; label: string }[] = [
-  { value: 'Bags', label: 'Bags & Backpacks' },
-  { value: 'Electronics', label: 'Electronics' },
-  { value: 'Drinkware', label: 'Drinkware' },
-  { value: 'ID & Cards', label: 'ID & Cards' },
-  { value: 'Keys', label: 'Keys' },
-  { value: 'Other', label: 'Other' },
+  { value: 'Bags', label: 'Tas & Ransel' },
+  { value: 'Electronics', label: 'Elektronik' },
+  { value: 'Drinkware', label: 'Botol & Tumbler' },
+  { value: 'ID & Cards', label: 'Kartu Identitas' },
+  { value: 'Keys', label: 'Kunci' },
+  { value: 'Other', label: 'Lainnya' },
 ];
+
+export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+  Lost: 'Hilang',
+  Found: 'Ditemukan',
+};
+
+export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+  'Pending Review': 'Menunggu Tinjauan',
+  'More Information Needed': 'Perlu Info Tambahan',
+  Active: 'Aktif',
+  'Claim Submitted': 'Klaim Diajukan',
+  Resolved: 'Selesai',
+  Rejected: 'Ditolak',
+};
+
+export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
+  'Pending Review': 'Menunggu Tinjauan',
+  'More Information Needed': 'Perlu Info Tambahan',
+  Approved: 'Disetujui',
+  Rejected: 'Ditolak',
+  Completed: 'Selesai',
+};
+
+export function getCategoryLabel(category: ItemCategory | string): string {
+  return ITEM_CATEGORIES.find((c) => c.value === category)?.label || category;
+}
 
 export interface UserProfile {
   uid: string;

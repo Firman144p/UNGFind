@@ -17,6 +17,7 @@ interface MyReportsProps {
   reports: ReportItem[];
   loading: boolean;
   error?: string | null;
+  previewMode?: boolean;
   onRetry?: () => void;
   onNavigate: (route: AppRoute) => void;
   onOpenReport: (reportId: string) => void;
@@ -27,6 +28,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
   reports,
   loading,
   error,
+  previewMode = false,
   onRetry,
   onNavigate,
   onOpenReport,
@@ -55,7 +57,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
 
   const handleSaveEdit = async (item: ReportItem) => {
     if (editTitle.trim().length < 2 || editDesc.trim().length < 5 || editLocation.trim().length < 2) {
-      setEditError('Please fill in item name (min 2 chars), description (min 5 chars), and location.');
+      setEditError('Isi nama barang (min 2 karakter), deskripsi (min 5 karakter), dan lokasi.');
       return;
     }
     setSavingId(item.id);
@@ -84,33 +86,37 @@ export const MyReports: React.FC<MyReportsProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
-            My Reports
+            Laporan Saya
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Track review statuses and updates for lost and found item reports you submitted.
+            Pantau status peninjauan dan pembaruan laporan barang hilang maupun ditemukan yang Anda kirim.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={previewMode}
+            title={previewMode ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).' : undefined}
             onClick={() => onNavigate('report-lost')}
-            className="px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+            className="px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Report Lost
+            Laporkan Hilang
           </button>
           <button
             type="button"
+            disabled={previewMode}
+            title={previewMode ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).' : undefined}
             onClick={() => onNavigate('report-found')}
-            className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+            className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Report Found
+            Laporkan Temuan
           </button>
         </div>
       </div>
 
       {loading ? (
-        <section className="flex flex-col gap-2.5" aria-label="Loading reports">
+        <section className="flex flex-col gap-2.5" aria-label="Memuat laporan">
           {[1, 2].map((slot) => (
             <div
               key={slot}
@@ -135,7 +141,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
           </span>
           <div className="flex flex-col gap-1 max-w-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
-              Unable to load your reports
+              Gagal memuat laporan Anda
             </h2>
             <p className="font-body text-body-sm text-light-on-error-container">{error}</p>
           </div>
@@ -145,7 +151,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
               onClick={onRetry}
               className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
             >
-              Retry
+              Coba Lagi
             </button>
           )}
         </section>
@@ -159,26 +165,30 @@ export const MyReports: React.FC<MyReportsProps> = ({
           </div>
           <div className="flex flex-col gap-1 max-w-md">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
-              You haven’t submitted any reports yet
+              Anda belum mengirim laporan apa pun
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              If you lost something on campus or found an item, create a report to get started.
+              Jika Anda kehilangan barang di kampus atau menemukan suatu barang, buat laporan untuk memulai.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
+              disabled={previewMode}
+              title={previewMode ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).' : undefined}
               onClick={() => onNavigate('report-lost')}
-              className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+              className="px-5 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Report a Lost Item
+              Laporkan Barang Hilang
             </button>
             <button
               type="button"
+              disabled={previewMode}
+              title={previewMode ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).' : undefined}
               onClick={() => onNavigate('report-found')}
-              className="px-5 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+              className="px-5 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Report a Found Item
+              Laporkan Barang Ditemukan
             </button>
           </div>
         </section>
@@ -217,7 +227,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                       <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
                         {formatDisplayDate(item.incidentDate)} · {item.location}
                         {item.status === 'Resolved' && item.handoverDate
-                          ? ` · Handed over ${formatDisplayDate(item.handoverDate)}`
+                          ? ` · Diserahkan ${formatDisplayDate(item.handoverDate)}`
                           : ''}
                       </span>
                     </div>
@@ -226,10 +236,16 @@ export const MyReports: React.FC<MyReportsProps> = ({
                     {canEdit && editingId !== item.id && (
                       <button
                         type="button"
+                        disabled={previewMode}
+                        title={
+                          previewMode
+                            ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                            : undefined
+                        }
                         onClick={() => startEditing(item)}
-                        className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
+                        className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {item.status === 'More Information Needed' ? 'Update & Resubmit' : 'Edit'}
+                        {item.status === 'More Information Needed' ? 'Perbarui & Kirim Ulang' : 'Ubah'}
                       </button>
                     )}
                     <button
@@ -237,14 +253,14 @@ export const MyReports: React.FC<MyReportsProps> = ({
                       onClick={() => onOpenReport(item.id)}
                       className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
                     >
-                      View Details
+                      Lihat Detail
                     </button>
                   </div>
                 </div>
 
                 {item.adminNote && (
                   <div className="rounded-md bg-light-surface-container-low border border-light-outline-variant/60 px-3.5 py-2.5 font-body text-body-sm text-light-on-surface-variant">
-                    <span className="font-semibold text-light-on-surface">Staff note:</span>{' '}
+                    <span className="font-semibold text-light-on-surface">Catatan petugas:</span>{' '}
                     {item.adminNote}
                   </div>
                 )}
@@ -262,7 +278,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           htmlFor={`edit-title-${item.id}`}
                           className="font-body text-label-sm text-light-on-surface"
                         >
-                          Item name
+                          Nama barang
                         </label>
                         <input
                           id={`edit-title-${item.id}`}
@@ -278,7 +294,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           htmlFor={`edit-cat-${item.id}`}
                           className="font-body text-label-sm text-light-on-surface"
                         >
-                          Category
+                          Kategori
                         </label>
                         <select
                           id={`edit-cat-${item.id}`}
@@ -298,7 +314,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           htmlFor={`edit-area-${item.id}`}
                           className="font-body text-label-sm text-light-on-surface"
                         >
-                          Campus building / area
+                          Gedung / area kampus
                         </label>
                         <select
                           id={`edit-area-${item.id}`}
@@ -318,7 +334,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           htmlFor={`edit-loc-${item.id}`}
                           className="font-body text-label-sm text-light-on-surface"
                         >
-                          Location description
+                          Deskripsi lokasi
                         </label>
                         <input
                           id={`edit-loc-${item.id}`}
@@ -336,7 +352,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                         htmlFor={`edit-desc-${item.id}`}
                         className="font-body text-label-sm text-light-on-surface"
                       >
-                        Description
+                        Deskripsi
                       </label>
                       <textarea
                         id={`edit-desc-${item.id}`}
@@ -354,15 +370,15 @@ export const MyReports: React.FC<MyReportsProps> = ({
                         onClick={() => setEditingId(null)}
                         className="px-4 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm"
                       >
-                        Cancel
+                        Batal
                       </button>
                       <button
                         type="button"
-                        disabled={savingId === item.id}
+                        disabled={previewMode || savingId === item.id}
                         onClick={() => handleSaveEdit(item)}
-                        className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container disabled:opacity-60"
+                        className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        {savingId === item.id ? 'Saving...' : 'Save Changes'}
+                        {savingId === item.id ? 'Menyimpan...' : 'Simpan Perubahan'}
                       </button>
                     </div>
                   </div>

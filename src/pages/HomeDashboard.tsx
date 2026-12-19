@@ -8,6 +8,7 @@ interface HomeDashboardProps {
   user: UserProfile;
   reports: ReportItem[];
   loading: boolean;
+  previewMode?: boolean;
   onNavigate: (route: AppRoute) => void;
   onSearchBrowse: (keyword: string) => void;
   onOpenReport: (reportId: string, demoItem?: ReportItem) => void;
@@ -17,7 +18,7 @@ export function formatDisplayDate(dateStr: string): string {
   if (!dateStr) return '—';
   const parsed = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return dateStr;
-  return parsed.toLocaleDateString('en-US', {
+  return parsed.toLocaleDateString('id-ID', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -28,6 +29,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   user,
   reports,
   loading,
+  previewMode = false,
   onNavigate,
   onSearchBrowse,
   onOpenReport,
@@ -35,10 +37,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [quickQuery, setQuickQuery] = useState('');
   const [showDemoPreview, setShowDemoPreview] = useState(false);
 
-  const firstName = (user.displayName || 'Member').split(' ')[0];
-  const publicReports = reports.filter(
-    (r) => !r.isDemo && (r.status === 'Pending Review' || r.status === 'Active' || r.status === 'Claim Submitted' || r.status === 'Resolved')
-  );
+  const firstName = (user.displayName || 'Mahasiswa').split(' ')[0];
+  const publicReports = previewMode
+    ? DEMO_CATALOG_REPORTS
+    : reports.filter(
+        (r) =>
+          !r.isDemo &&
+          (r.status === 'Pending Review' ||
+            r.status === 'Active' ||
+            r.status === 'Claim Submitted' ||
+            r.status === 'Resolved')
+      );
   const activeLostCount = publicReports.filter(
     (r) => r.type === 'Lost' && (r.status === 'Active' || r.status === 'Claim Submitted')
   ).length;
@@ -62,49 +71,61 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="flex flex-col gap-2 max-w-2xl">
           <div className="inline-flex items-center gap-2">
             <span className="font-body text-label-sm text-light-primary">
-              UNG Campus Community
+              Komunitas Kampus UNG
             </span>
           </div>
           <h1 className="font-headline text-headline-lg text-light-on-surface text-balance">
-            Welcome back, {firstName}
+            Selamat datang kembali, {firstName}
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-            Search recent campus reports, submit a lost-item notice, or log an item you found so an administrator can coordinate verification and handover.
+            Cari laporan kampus terbaru, laporkan barang hilang, atau catat barang yang Anda temukan agar administrator dapat mengoordinasikan verifikasi dan serah terima.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 shrink-0">
           <button
             type="button"
+            disabled={previewMode}
+            title={
+              previewMode
+                ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                : undefined
+            }
             onClick={() => onNavigate('report-lost')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-light-primary"
           >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
               search_off
             </span>
-            <span>Report a Lost Item</span>
+            <span>Laporkan Barang Hilang</span>
           </button>
           <button
             type="button"
+            disabled={previewMode}
+            title={
+              previewMode
+                ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                : undefined
+            }
             onClick={() => onNavigate('report-found')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-light-surface-container-lowest"
           >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
               inventory_2
             </span>
-            <span>Report a Found Item</span>
+            <span>Laporkan Barang Ditemukan</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('browse')}
             className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-md text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors whitespace-nowrap shrink-0"
           >
-            <span>Browse Reports</span>
+            <span>Jelajahi Laporan</span>
           </button>
         </div>
       </section>
 
-      <section aria-label="Quick search">
+      <section aria-label="Pencarian cepat">
         <form onSubmit={handleQuickSearch} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <span
@@ -117,8 +138,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               type="search"
               value={quickQuery}
               onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="Search by item name, description, or campus building..."
-              aria-label="Search reports"
+              placeholder="Cari berdasarkan nama barang, deskripsi, atau gedung kampus..."
+              aria-label="Cari laporan"
               className="w-full pl-11 pr-4 py-3 min-h-[44px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
             />
           </div>
@@ -126,16 +147,25 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             type="submit"
             className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors shrink-0 whitespace-nowrap"
           >
-            <span>Search Reports</span>
+            <span>Cari Laporan</span>
           </button>
         </form>
       </section>
 
-      <section aria-label="Campus summary" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <section aria-label="Ringkasan kampus" className="flex flex-col gap-2.5">
+        {previewMode && (
+          <div className="flex items-center gap-2">
+            <DemoTag />
+            <span className="font-body text-body-sm text-light-on-surface-variant">
+              Ringkasan contoh dari data pratinjau
+            </span>
+          </div>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <span className="font-body text-body-sm text-light-on-surface-variant">
-              Active lost items
+              Barang hilang aktif
             </span>
             <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
               {activeLostCount}
@@ -152,7 +182,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <span className="font-body text-body-sm text-light-on-surface-variant">
-              Active found items
+              Barang ditemukan aktif
             </span>
             <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
               {activeFoundCount}
@@ -169,7 +199,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <span className="font-body text-body-sm text-light-on-surface-variant">
-              Recently resolved cases
+              Kasus selesai terbaru
             </span>
             <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
               {resolvedCount}
@@ -182,16 +212,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <span className="material-symbols-outlined text-[22px]">verified</span>
           </div>
         </article>
+        </div>
       </section>
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-headline text-headline-md text-light-on-surface">
-              Recent reports
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                Laporan terbaru
+              </h2>
+              {previewMode && <DemoTag />}
+            </div>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Public listings omit reporter contact info and private verification details.
+              {previewMode
+                ? 'Angka ringkasan dan kartu di bawah ini adalah data contoh fiktif untuk keperluan pratinjau.'
+                : 'Daftar publik menyembunyikan kontak pelapor dan detail verifikasi pribadi.'}
             </p>
           </div>
           <button
@@ -199,7 +235,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             onClick={() => onNavigate('browse')}
             className="inline-flex items-center gap-1 font-body text-label-lg text-light-primary hover:underline whitespace-nowrap min-h-[40px]"
           >
-            <span>Browse all reports</span>
+            <span>Lihat semua laporan</span>
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               arrow_forward
             </span>
@@ -232,33 +268,45 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </div>
             <div className="flex flex-col gap-1 max-w-md">
               <h3 className="font-headline text-headline-sm text-light-on-surface">
-                No campus reports yet
+                Belum ada laporan kampus
               </h3>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                When students, lecturers, or staff submit lost or found item notices and an administrator publishes them, they will appear here.
+                Ketika mahasiswa mengirim laporan barang hilang atau ditemukan dan administrator menerbitkannya, laporan akan tampil di sini.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
+                disabled={previewMode}
+                title={
+                  previewMode
+                    ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                    : undefined
+                }
                 onClick={() => onNavigate('report-lost')}
-                className="px-4 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
+                className="px-4 py-2.5 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Report a Lost Item
+                Laporkan Barang Hilang
               </button>
               <button
                 type="button"
+                disabled={previewMode}
+                title={
+                  previewMode
+                    ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                    : undefined
+                }
                 onClick={() => onNavigate('report-found')}
-                className="px-4 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+                className="px-4 py-2.5 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Report a Found Item
+                Laporkan Barang Ditemukan
               </button>
               <button
                 type="button"
                 onClick={() => setShowDemoPreview((prev) => !prev)}
                 className="px-4 py-2.5 min-h-[40px] rounded-md text-light-on-surface-variant font-body text-label-md hover:bg-light-surface-container-low transition-colors underline"
               >
-                {showDemoPreview ? 'Hide labeled demo examples' : 'View labeled demo examples'}
+                {showDemoPreview ? 'Sembunyikan contoh demo' : 'Lihat contoh data demo'}
               </button>
             </div>
           </div>
@@ -277,8 +325,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
                   />
                   <div className="p-4 flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <ReportTypeTag type={item.type} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.isDemo && <DemoTag />}
+                        <ReportTypeTag type={item.type} />
+                      </div>
                       <ReportStatusTag status={item.status} />
                     </div>
                     <h3 className="font-headline text-headline-sm text-light-on-surface line-clamp-1">
@@ -309,10 +360,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <div className="px-4 pb-4">
                   <button
                     type="button"
-                    onClick={() => onOpenReport(item.id)}
+                    onClick={() => onOpenReport(item.id, item.isDemo ? item : undefined)}
                     className="w-full inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
                   >
-                    View Details
+                    {item.isDemo ? 'Lihat Contoh Demo' : 'Lihat Detail'}
                   </button>
                 </div>
               </article>
@@ -323,14 +374,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
       {showDemoPreview && recentReports.length === 0 && (
         <section
-          aria-label="Fictional demo examples"
+          aria-label="Contoh data demo fiktif"
           className="rounded-xl bg-light-surface-container-low border border-light-outline-variant/60 p-6 flex flex-col gap-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <DemoTag />
               <h2 className="font-headline text-headline-sm text-light-on-surface">
-                Fictional Sample Records (Separate from Live Database)
+                Data Contoh Fiktif (Terpisah dari Basis Data Asli)
               </h2>
             </div>
             <button
@@ -338,7 +389,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               onClick={() => setShowDemoPreview(false)}
               className="font-body text-label-md text-light-primary hover:underline"
             >
-              Close examples
+              Tutup contoh
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
@@ -374,7 +425,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     onClick={() => onOpenReport(item.id, item)}
                     className="w-full inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
                   >
-                    Inspect Demo Example
+                    Lihat Contoh Demo
                   </button>
                 </div>
               </article>

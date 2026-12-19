@@ -13,6 +13,7 @@ interface AppShellProps {
   user: UserProfile;
   authNotice?: string | null;
   dataError?: string | null;
+  previewMode?: boolean;
   onDismissNotice?: () => void;
   onDismissError?: () => void;
   onChangeAffiliation: (affiliation: UserAffiliation) => Promise<void>;
@@ -26,6 +27,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   user,
   authNotice,
   dataError,
+  previewMode = false,
   onDismissNotice,
   onDismissError,
   onChangeAffiliation,
@@ -56,13 +58,13 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const initial = (user.displayName || user.email || 'U').charAt(0).toUpperCase();
   const affiliationLabel =
-    AFFILIATION_OPTIONS.find((a) => a.value === user.affiliation)?.label || 'Student';
+    AFFILIATION_OPTIONS.find((a) => a.value === user.affiliation)?.label || 'Mahasiswa';
 
   const navItems: { route: AppRoute; label: string; icon: string; mobileLabel: string }[] = [
-    { route: 'home', label: 'Home', mobileLabel: 'Home', icon: 'home' },
-    { route: 'browse', label: 'Browse', mobileLabel: 'Browse', icon: 'search' },
-    { route: 'my-reports', label: 'My Reports', mobileLabel: 'Reports', icon: 'assignment' },
-    { route: 'my-claims', label: 'My Claims', mobileLabel: 'Claims', icon: 'fact_check' },
+    { route: 'home', label: 'Beranda', mobileLabel: 'Beranda', icon: 'home' },
+    { route: 'browse', label: 'Jelajahi', mobileLabel: 'Jelajahi', icon: 'search' },
+    { route: 'my-reports', label: 'Laporan Saya', mobileLabel: 'Laporan', icon: 'assignment' },
+    { route: 'my-claims', label: 'Klaim Saya', mobileLabel: 'Klaim', icon: 'fact_check' },
   ];
 
   const isBrowseGroup =
@@ -103,7 +105,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </span>
           </div>
 
-          <nav aria-label="Main navigation" className="hidden md:flex items-center gap-1">
+          <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-1">
             {navItems.map((item) => {
               const active =
                 item.route === 'browse' ? isBrowseGroup : currentRoute === item.route;
@@ -134,7 +136,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     : 'text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface'
                 }`}
               >
-                Admin Console
+                Panel Admin
               </button>
             )}
           </nav>
@@ -145,7 +147,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-expanded={menuOpen}
               aria-haspopup="true"
-              aria-label={`Account menu for ${user.displayName}`}
+              aria-label={`Menu akun untuk ${user.displayName}`}
               className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low transition-colors focus-visible:outline-2 focus-visible:outline-light-primary min-h-[40px]"
             >
               <span className="w-7 h-7 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm shrink-0">
@@ -176,16 +178,21 @@ export const AppShell: React.FC<AppShellProps> = ({
                       htmlFor="user-affiliation-select"
                       className="font-body text-label-sm text-light-on-surface-variant"
                     >
-                      UNG Role:
+                      Peran UNG:
                     </label>
                     <select
                       id="user-affiliation-select"
                       value={user.affiliation}
-                      disabled={savingAffil}
+                      disabled={savingAffil || previewMode}
+                      title={
+                        previewMode
+                          ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                          : undefined
+                      }
                       onChange={(e) =>
                         handleAffiliationSelect(e.target.value as UserAffiliation)
                       }
-                      className="rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-body text-label-sm py-1 px-2"
+                      className="rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-body text-label-sm py-1 px-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {AFFILIATION_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -194,13 +201,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                       ))}
                     </select>
                   </div>
-                  {user.role === 'admin' ? (
+                  {previewMode ? (
                     <div className="mt-1 font-body text-label-sm text-light-primary">
-                      Authorized Administrator ({affiliationLabel})
+                      Mode Pratinjau (Hanya Lihat)
+                    </div>
+                  ) : user.role === 'admin' ? (
+                    <div className="mt-1 font-body text-label-sm text-light-primary">
+                      Administrator Resmi ({affiliationLabel})
                     </div>
                   ) : (
                     <div className="mt-1 font-body text-label-sm text-light-on-surface-variant">
-                      Verified UNG {affiliationLabel}
+                      {affiliationLabel} UNG Terverifikasi
                     </div>
                   )}
                 </div>
@@ -219,7 +230,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   >
                     assignment
                   </span>
-                  <span>My Reports</span>
+                  <span>Laporan Saya</span>
                 </button>
 
                 <button
@@ -236,7 +247,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   >
                     fact_check
                   </span>
-                  <span>My Claims</span>
+                  <span>Klaim Saya</span>
                 </button>
 
                 {user.role === 'admin' && (
@@ -254,7 +265,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     >
                       admin_panel_settings
                     </span>
-                    <span>Administrator Dashboard</span>
+                    <span>Dasbor Administrator</span>
                   </button>
                 )}
 
@@ -271,7 +282,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     logout
                   </span>
-                  <span>Sign out</span>
+                  <span>{previewMode ? 'Keluar dari Pratinjau' : 'Keluar'}</span>
                 </button>
               </div>
             )}
@@ -279,8 +290,34 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </header>
 
-      {(authNotice || dataError) && (
+      {(previewMode || authNotice || dataError) && (
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 flex flex-col gap-2">
+          {previewMode && (
+            <div
+              role="status"
+              className="rounded-lg bg-light-surface-container-low border border-light-primary/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-light-on-surface"
+            >
+              <div className="flex items-start sm:items-center gap-2.5">
+                <span
+                  className="material-symbols-outlined text-[20px] text-light-primary shrink-0 mt-0.5 sm:mt-0"
+                  aria-hidden="true"
+                >
+                  visibility
+                </span>
+                <span className="font-body text-body-sm">
+                  <strong className="font-semibold">Mode Pratinjau (Hanya Lihat):</strong>{' '}
+                  Menampilkan data contoh fiktif tanpa login. Tombol buat, ubah, klaim, dan unggah laporan dinonaktifkan, dan tidak ada data yang dikirim ke Supabase.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap shrink-0"
+              >
+                Keluar dari Pratinjau
+              </button>
+            </div>
+          )}
           {authNotice && (
             <div
               role="status"
@@ -299,7 +336,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <button
                   type="button"
                   onClick={onDismissNotice}
-                  aria-label="Dismiss notification"
+                  aria-label="Tutup notifikasi"
                   className="p-1 rounded hover:bg-light-surface-container-lowest text-light-on-surface-variant"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -327,7 +364,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <button
                   type="button"
                   onClick={onDismissError}
-                  aria-label="Dismiss error"
+                  aria-label="Tutup pesan kesalahan"
                   className="p-1 rounded hover:bg-light-surface-container-lowest text-light-on-error-container"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -351,19 +388,25 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('admin')}
-              className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap"
+              disabled={previewMode}
+              title={
+                previewMode
+                  ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                  : undefined
+              }
+              className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed disabled:no-underline"
             >
-              Admin Console
+              Panel Admin
             </button>
             <span className="hidden sm:inline font-body text-body-sm">
-              Campus Lost &amp; Found Registry
+              Sistem Barang Hilang &amp; Ditemukan Kampus
             </span>
           </div>
         </div>
       </footer>
 
       <nav
-        aria-label="Mobile navigation"
+        aria-label="Navigasi seluler"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-light-outline-variant/60 bg-light-surface-container-lowest px-2 py-1.5 grid grid-cols-4 gap-1"
       >
         {navItems.map((item) => {

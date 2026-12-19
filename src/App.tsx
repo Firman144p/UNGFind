@@ -48,6 +48,12 @@ import {
   UserProfile,
   isUngCampusEmail,
 } from './types';
+import {
+  PREVIEW_DISABLED_REASON,
+  PREVIEW_REPORTS,
+  PREVIEW_USER,
+  isPreviewModeAvailable,
+} from './data/previewConfig';
 
 function readOAuthCallbackError(): string | null {
   if (typeof window === 'undefined') return null;
@@ -70,7 +76,7 @@ function readOAuthCallbackError(): string | null {
 
   const lower = rawError.toLowerCase();
   if (lower.includes('access_denied') || lower.includes('cancel')) {
-    return 'Google sign-in was cancelled. You can try signing in again whenever you are ready.';
+    return 'Proses masuk Google dibatalkan. Anda dapat mencoba masuk kembali kapan saja.';
   }
   return rawError;
 }
@@ -78,6 +84,7 @@ function readOAuthCallbackError(): string | null {
 function AppContent() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
   const [route, setRoute] = useState<AppRoute>('sign-in');
   const [unsupportedEmail, setUnsupportedEmail] = useState<string | undefined>(undefined);
   const [authError, setAuthError] = useState<string | null>(() => readOAuthCallbackError());
@@ -157,6 +164,7 @@ function AppContent() {
       const allowed = emailVerified && isUngCampusEmail(email);
 
       if (!allowed) {
+        setPreviewMode(false);
         setUnsupportedEmail(email || undefined);
         setUser(null);
         setAuthNotice(null);
@@ -172,13 +180,14 @@ function AppContent() {
         return;
       }
 
-      setAuthStatusMsg('Verifying UNG profile and permissions...');
+      setAuthStatusMsg('Memverifikasi profil UNG dan izin akses...');
       try {
         const profile = await ensureUserProfile(sessionUser);
+        setPreviewMode(false);
         setUser(profile);
         setAuthError(null);
         setAuthStatusMsg(null);
-        setAuthNotice(`Signed in with ${profile.email}`);
+        setAuthNotice(`Masuk sebagai ${profile.email}`);
         setRoute((prev) =>
           prev === 'sign-in' || prev === 'sign-up' || prev === 'unsupported-account'
             ? 'home'
@@ -234,13 +243,13 @@ function AppContent() {
   const handleGoogleSignIn = async () => {
     if (!supabase || !isSupabaseConfigured) {
       setAuthError(
-        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before signing in.'
+        'Supabase belum dikonfigurasi. Atur VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY sebelum masuk.'
       );
       return;
     }
 
     setAuthError(null);
-    setAuthStatusMsg('Checking Google sign-in availability...');
+    setAuthStatusMsg('Memeriksa ketersediaan login Google...');
     setAuthBusy(true);
 
     try {
@@ -248,19 +257,20 @@ function AppContent() {
       if (!googleEnabled) {
         setAuthStatusMsg(null);
         setAuthError(
-          'Google sign-in is not enabled in Supabase yet. Open Supabase Dashboard → Authentication → Providers → Google, enable it with your Google Cloud OAuth Client ID & Secret, and add the Supabase callback URL.'
+          'Login Google belum diaktifkan di Supabase. Buka Dashboard Supabase → Authentication → Providers → Google, aktifkan dengan Google Cloud OAuth Client ID & Secret Anda, lalu tambahkan URL callback Supabase.'
         );
         setAuthBusy(false);
         return;
       }
 
-      setAuthStatusMsg('Redirecting to Google account selection...');
+      setAuthStatusMsg('Mengarahkan ke akun Google @mahasiswa.ung.ac.id...');
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo: window.location.origin,
           queryParams: {
             prompt: 'select_account',
+            hd: 'mahasiswa.ung.ac.id',
           },
         },
       });
@@ -280,7 +290,30 @@ function AppContent() {
     void handleGoogleSignIn();
   };
 
+  const handleEnterPreview = () => {
+    if (!isPreviewModeAvailable || user) return;
+    setAuthError(null);
+    setAuthStatusMsg(null);
+    setAuthNotice(null);
+    setDataError(null);
+    setSelectedDemoReport(null);
+    setBrowseKeyword('');
+    setPreviewMode(true);
+    setRoute('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSignOut = async () => {
+    if (previewMode) {
+      setPreviewMode(false);
+      setSelectedDemoReport(null);
+      setSelectedReportId(null);
+      setBrowseKeyword('');
+      setAuthNotice(null);
+      setDataError(null);
+      setRoute('sign-in');
+      return;
+    }
     if (supabase) {
       await supabase.auth.signOut();
     }
@@ -298,7 +331,7 @@ function AppContent() {
   };
 
   const handleChangeAffiliation = async (affiliation: UserAffiliation) => {
-    if (!user) return;
+    if (previewMode || !user) return;
     try {
       await updateUserAffiliation(user.uid, affiliation);
       setUser({ ...user, affiliation });
@@ -308,6 +341,15 @@ function AppContent() {
   };
 
   const handleNavigate = (nextRoute: AppRoute) => {
+    if (
+      previewMode &&
+      (nextRoute === 'report-lost' ||
+        nextRoute === 'report-found' ||
+        nextRoute === 'submit-claim' ||
+        nextRoute === 'admin')
+    ) {
+      return;
+    }
     if (nextRoute !== 'browse') {
       setBrowseKeyword('');
     }
@@ -319,7 +361,9 @@ function AppContent() {
   };
 
   const handleOpenReport = (reportId: string, demoItem?: ReportItem) => {
-    setSelectedDemoReport(demoItem || null);
+    setSelectedDemoReport(
+      demoItem || (previewMode ? PREVIEW_REPORTS.find((r) => r.id === reportId) || null : null)
+    );
     setSelectedReportId(reportId);
     setRoute('report-details');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -333,13 +377,15 @@ function AppContent() {
 
   const handleLoadPrivateDetails = useCallback(
     async (reportId: string): Promise<ReportPrivateDetails | null> => {
+      if (previewMode) return null;
       return fetchReportPrivateDetails(reportId);
     },
-    []
+    [previewMode]
   );
 
   const handleCreateReport = async (input: CreateReportInput): Promise<ReportItem> => {
-    if (!user) throw new Error('You must be signed in.');
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
     setSubmitting(true);
     try {
       const created = await createReport(input, user);
@@ -355,7 +401,7 @@ function AppContent() {
   };
 
   const handleUpdateMyReport = async (reportId: string, input: UpdateMyReportInput) => {
-    if (!user) return;
+    if (previewMode || !user) return;
     const nextStatus = await updateMyReport(reportId, input);
     const updater = (list: ReportItem[]) =>
       list.map((r) =>
@@ -383,7 +429,8 @@ function AppContent() {
     evidence: string,
     lastSeenContext: string
   ): Promise<ClaimItem> => {
-    if (!user) throw new Error('You must be signed in.');
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
     setSubmitting(true);
     try {
       const created = await submitClaim(report, evidence, lastSeenContext, user);
@@ -402,7 +449,7 @@ function AppContent() {
     evidence: string,
     lastSeenContext: string
   ) => {
-    if (!user) return;
+    if (previewMode || !user) return;
     await resubmitClaimEvidence(claimId, evidence, lastSeenContext);
     const updater = (list: ClaimItem[]) =>
       list.map((c) =>
@@ -420,8 +467,9 @@ function AppContent() {
     adminNote?: string,
     handoverDate?: string
   ) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
     if (!user || user.role !== 'admin') {
-      throw new Error('Unauthorized: administrator role required.');
+      throw new Error('Akses ditolak: diperlukan peran administrator.');
     }
     await moderateReportAdmin(reportId, status, adminNote, handoverDate, user);
     const now = Date.now();
@@ -453,8 +501,9 @@ function AppContent() {
     adminNote?: string,
     handoverDate?: string
   ) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
     if (!user || user.role !== 'admin') {
-      throw new Error('Unauthorized: administrator role required.');
+      throw new Error('Akses ditolak: diperlukan peran administrator.');
     }
     await moderateClaimAdmin(claimId, reportId, nextStatus, adminNote, handoverDate, user);
     const now = Date.now();
@@ -519,15 +568,18 @@ function AppContent() {
             </span>
           </div>
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Loading UNG Find...
+            Memuat UNG Find...
           </span>
         </div>
       </div>
     );
   }
 
+  const isPreviewActive = isPreviewModeAvailable && previewMode && !user;
+  const activeUser = isPreviewActive ? PREVIEW_USER : user;
+
   if (
-    !user ||
+    !activeUser ||
     route === 'sign-in' ||
     route === 'sign-up' ||
     route === 'unsupported-account'
@@ -547,23 +599,27 @@ function AppContent() {
         }}
         onGoogleSignIn={handleGoogleSignIn}
         onChooseAnotherGoogleAccount={handleChooseAnotherGoogleAccount}
+        onEnterPreview={isPreviewModeAvailable ? handleEnterPreview : undefined}
       />
     );
   }
 
-  const allKnownReports = adminReports.length > 0 ? adminReports : reports;
+  const activeReports = isPreviewActive ? PREVIEW_REPORTS : reports;
+  const allKnownReports =
+    !isPreviewActive && adminReports.length > 0 ? adminReports : activeReports;
   const selectedReport =
     selectedDemoReport ||
     allKnownReports.find((r) => r.id === selectedReportId) ||
-    reports[0] ||
+    activeReports[0] ||
     null;
 
   return (
     <AppShell
       currentRoute={route}
-      user={user}
-      authNotice={authNotice}
-      dataError={dataError}
+      user={activeUser}
+      authNotice={isPreviewActive ? null : authNotice}
+      dataError={isPreviewActive ? null : dataError}
+      previewMode={isPreviewActive}
       onDismissNotice={() => setAuthNotice(null)}
       onDismissError={() => setDataError(null)}
       onChangeAffiliation={handleChangeAffiliation}
@@ -572,9 +628,10 @@ function AppContent() {
     >
       {route === 'home' && (
         <HomeDashboard
-          user={user}
-          reports={reports}
-          loading={dataLoading}
+          user={activeUser}
+          reports={activeReports}
+          loading={isPreviewActive ? false : dataLoading}
+          previewMode={isPreviewActive}
           onNavigate={handleNavigate}
           onSearchBrowse={handleSearchBrowse}
           onOpenReport={handleOpenReport}
@@ -583,9 +640,10 @@ function AppContent() {
 
       {route === 'browse' && (
         <BrowseReports
-          reports={reports}
-          loading={dataLoading}
+          reports={activeReports}
+          loading={isPreviewActive ? false : dataLoading}
           initialKeyword={browseKeyword}
+          previewMode={isPreviewActive}
           onNavigate={handleNavigate}
           onOpenReport={handleOpenReport}
         />
@@ -595,10 +653,12 @@ function AppContent() {
         selectedReport ? (
           <ReportDetails
             report={selectedReport}
-            user={user}
+            user={activeUser}
+            previewMode={isPreviewActive}
             loadPrivateDetails={handleLoadPrivateDetails}
             onNavigate={handleNavigate}
             onStartClaim={(rep) => {
+              if (isPreviewActive) return;
               setSelectedReportId(rep.id);
               setRoute('submit-claim');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -607,40 +667,40 @@ function AppContent() {
         ) : (
           <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-12 text-center flex flex-col items-center gap-4">
             <h1 className="font-headline text-headline-md text-light-on-surface">
-              Report not found
+              Laporan tidak ditemukan
             </h1>
             <button
               type="button"
               onClick={() => handleNavigate('browse')}
               className="px-5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-body text-label-md"
             >
-              Browse Reports
+              Jelajahi Laporan
             </button>
           </main>
         )
       )}
 
-      {route === 'report-lost' && (
+      {!isPreviewActive && route === 'report-lost' && (
         <ReportItemWizard
           mode="Lost"
-          user={user}
+          user={activeUser}
           submitting={submitting}
           onNavigate={handleNavigate}
           onSubmitReport={handleCreateReport}
         />
       )}
 
-      {route === 'report-found' && (
+      {!isPreviewActive && route === 'report-found' && (
         <ReportItemWizard
           mode="Found"
-          user={user}
+          user={activeUser}
           submitting={submitting}
           onNavigate={handleNavigate}
           onSubmitReport={handleCreateReport}
         />
       )}
 
-      {route === 'submit-claim' && selectedReport && (
+      {!isPreviewActive && route === 'submit-claim' && selectedReport && (
         <SubmitClaim
           report={selectedReport}
           submitting={submitting}
@@ -652,10 +712,11 @@ function AppContent() {
 
       {route === 'my-reports' && (
         <MyReports
-          reports={myReports}
-          loading={dataLoading}
-          error={dataError}
-          onRetry={() => loadLiveUserData(user)}
+          reports={isPreviewActive ? [] : myReports}
+          loading={isPreviewActive ? false : dataLoading}
+          error={isPreviewActive ? null : dataError}
+          previewMode={isPreviewActive}
+          onRetry={isPreviewActive ? undefined : () => loadLiveUserData(activeUser)}
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onUpdateMyReport={handleUpdateMyReport}
@@ -664,19 +725,20 @@ function AppContent() {
 
       {route === 'my-claims' && (
         <MyClaims
-          claims={claims}
-          loading={dataLoading}
-          error={dataError}
-          onRetry={() => loadLiveUserData(user)}
+          claims={isPreviewActive ? [] : claims}
+          loading={isPreviewActive ? false : dataLoading}
+          error={isPreviewActive ? null : dataError}
+          previewMode={isPreviewActive}
+          onRetry={isPreviewActive ? undefined : () => loadLiveUserData(activeUser)}
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onResubmitEvidence={handleResubmitEvidence}
         />
       )}
 
-      {route === 'admin' && (
+      {!isPreviewActive && route === 'admin' && (
         <AdministratorDashboard
-          user={user}
+          user={activeUser}
           reports={adminReports}
           claims={adminClaims}
           auditLogs={adminAuditLogs}

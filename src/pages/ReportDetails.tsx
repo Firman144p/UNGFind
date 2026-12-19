@@ -13,6 +13,7 @@ import { formatDisplayDate } from './HomeDashboard';
 interface ReportDetailsProps {
   report: ReportItem;
   user: UserProfile;
+  previewMode?: boolean;
   loadPrivateDetails: (reportId: string) => Promise<ReportPrivateDetails | null>;
   onNavigate: (route: AppRoute) => void;
   onStartClaim: (report: ReportItem) => void;
@@ -21,13 +22,14 @@ interface ReportDetailsProps {
 export const ReportDetails: React.FC<ReportDetailsProps> = ({
   report,
   user,
+  previewMode = false,
   loadPrivateDetails,
   onNavigate,
   onStartClaim,
 }) => {
   const [privateDetails, setPrivateDetails] = useState<ReportPrivateDetails | null>(null);
   const canViewPrivate =
-    !report.isDemo && (user.role === 'admin' || report.reporterId === user.uid);
+    !previewMode && !report.isDemo && (user.role === 'admin' || report.reporterId === user.uid);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +53,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     ITEM_CATEGORIES.find((c) => c.value === report.category)?.label || report.category;
 
   const isEligibleFoundReport =
+    !previewMode &&
     !report.isDemo &&
     report.type === 'Found' &&
     (report.status === 'Active' || report.status === 'Claim Submitted');
@@ -66,7 +69,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
           onClick={() => onNavigate('home')}
           className="hover:text-light-primary"
         >
-          Home
+          Beranda
         </button>
         <span aria-hidden="true">/</span>
         <button
@@ -74,7 +77,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
           onClick={() => onNavigate('browse')}
           className="hover:text-light-primary"
         >
-          Browse Reports
+          Jelajahi Laporan
         </button>
         <span aria-hidden="true">/</span>
         <span className="text-light-on-surface font-semibold">{report.title}</span>
@@ -99,7 +102,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 <ReportStatusTag status={report.status} />
               </div>
               <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                Case #{report.caseCode}
+                Kasus #{report.caseCode}
               </span>
             </div>
 
@@ -108,7 +111,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 {report.title}
               </h1>
               <span className="font-body text-label-md text-light-on-surface-variant">
-                Category: {categoryLabel}
+                Kategori: {categoryLabel}
               </span>
             </div>
 
@@ -119,7 +122,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-light-outline-variant/40">
               <div className="flex flex-col gap-0.5">
                 <dt className="font-body text-label-sm text-light-on-surface-variant">
-                  Approximate location
+                  Perkiraan lokasi
                 </dt>
                 <dd className="font-body text-body-md text-light-on-surface inline-flex items-center gap-1.5">
                   <span
@@ -133,7 +136,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
               </div>
               <div className="flex flex-col gap-0.5">
                 <dt className="font-body text-label-sm text-light-on-surface-variant">
-                  {report.type === 'Found' ? 'Date & time found' : 'Date & time lost'}
+                  {report.type === 'Found' ? 'Tanggal & waktu ditemukan' : 'Tanggal & waktu hilang'}
                 </dt>
                 <dd className="font-body text-body-md text-light-on-surface inline-flex items-center gap-1.5 tabular-nums">
                   <span
@@ -156,7 +159,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                   verified
                 </span>
                 <span className="font-body text-body-sm">
-                  Handover completed and recorded on{' '}
+                  Serah terima telah selesai dan tercatat pada{' '}
                   <strong className="font-semibold tabular-nums">
                     {formatDisplayDate(report.handoverDate)}
                   </strong>
@@ -168,7 +171,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
             {canViewPrivate && report.adminNote && (
               <div className="rounded-lg bg-light-surface-container border border-light-outline-variant/70 p-4 flex flex-col gap-1">
                 <span className="font-body text-label-md text-light-on-surface">
-                  Administrator review note
+                  Catatan tinjauan administrator
                 </span>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
                   {report.adminNote}
@@ -183,14 +186,14 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                     lock
                   </span>
                   <span className="font-body text-label-md">
-                    Private verification notes (Visible only to reporter &amp; authorized admins)
+                    Catatan verifikasi pribadi (Hanya terlihat oleh pelapor &amp; admin resmi)
                   </span>
                 </div>
                 <p className="font-body text-body-sm text-light-on-surface">
-                  {privateDetails.privateNotes || 'No private notes recorded.'}
+                  {privateDetails.privateNotes || 'Tidak ada catatan pribadi yang disimpan.'}
                 </p>
                 <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                  Reporter: {privateDetails.reporterName} ({privateDetails.reporterEmail})
+                  Pelapor: {privateDetails.reporterName} ({privateDetails.reporterEmail})
                 </span>
               </div>
             )}
@@ -206,7 +209,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 verified_user
               </span>
               <span className="font-body text-body-sm">
-                Reporter email addresses, phone numbers, and private verification details are never shown publicly. Submitting a claim does not guarantee return; every claim must be verified and approved by an authorized UNG Find administrator before handover.
+                Alamat email pelapor, nomor telepon, dan detail verifikasi pribadi tidak pernah ditampilkan secara publik. Mengajukan klaim tidak menjamin pengembalian barang; setiap klaim harus diverifikasi dan disetujui administrator UNG Find sebelum serah terima.
               </span>
             </div>
           </div>
@@ -221,12 +224,24 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   fact_check
                 </span>
-                <span>Submit a Claim</span>
+                <span>Ajukan Klaim</span>
               </button>
-            ) : report.isDemo ? (
-              <div className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-body-sm text-center">
-                <span>Demo example only — open a real campus found-item report to submit a claim.</span>
-              </div>
+            ) : report.isDemo || previewMode ? (
+              <button
+                type="button"
+                disabled
+                title="Dinonaktifkan dalam mode pratinjau (hanya lihat)."
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-body-sm text-center disabled:opacity-65 disabled:cursor-not-allowed"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  lock
+                </span>
+                <span>
+                  {previewMode
+                    ? 'Klaim & unggah dinonaktifkan di mode pratinjau'
+                    : 'Hanya contoh demo — klaim dinonaktifkan'}
+                </span>
+              </button>
             ) : report.type === 'Lost' ? (
               <button
                 type="button"
@@ -236,18 +251,18 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   inventory_2
                 </span>
-                <span>Found this item? Submit Found Report</span>
+                <span>Menemukan barang ini? Kirim Laporan Temuan</span>
               </button>
             ) : (
               <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-label-lg">
                 <span>
                   {report.status === 'Resolved'
-                    ? 'Case Resolved & Handed Over'
+                    ? 'Kasus Selesai & Diserahkan'
                     : report.status === 'Rejected'
-                    ? 'Report Closed'
+                    ? 'Laporan Ditutup'
                     : report.status === 'More Information Needed'
-                    ? 'Additional Details Requested from Reporter'
-                    : 'Awaiting Staff Publication'}
+                    ? 'Menunggu Detail Tambahan dari Pelapor'
+                    : 'Menunggu Publikasi Petugas'}
                 </span>
               </div>
             )}
@@ -256,7 +271,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
               onClick={() => onNavigate('browse')}
               className="inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
             >
-              <span>Back to Browse</span>
+              <span>Kembali ke Daftar</span>
             </button>
           </div>
         </div>

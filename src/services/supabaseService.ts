@@ -198,7 +198,7 @@ export async function ensureUserProfile(
       : '';
 
   const displayName = clampString(
-    metaName || user.email?.split('@')[0] || 'UNG Member',
+    metaName || user.email?.split('@')[0] || 'Anggota UNG',
     BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
   );
   const email = clampString(user.email || '', BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH);
@@ -395,7 +395,7 @@ export async function createReport(
     .single();
 
   if (reportError || !insertedReport) {
-    throw reportError || new Error('Failed to create report.');
+    throw reportError || new Error('Gagal membuat laporan.');
   }
 
   const { error: privateError } = await client.from('report_private_details').insert({
@@ -587,7 +587,7 @@ export async function submitClaim(
   profile: UserProfile
 ): Promise<ClaimItem> {
   if (report.type !== 'Found') {
-    throw new Error('Only found-item reports are eligible for ownership claims.');
+    throw new Error('Hanya laporan barang ditemukan yang dapat diajukan klaim kepemilikan.');
   }
 
   const client = requireSupabaseClient();
@@ -619,7 +619,7 @@ export async function submitClaim(
     .single();
 
   if (error || !data) {
-    throw error || new Error('Failed to submit claim.');
+    throw error || new Error('Gagal mengirim klaim.');
   }
 
   return mapClaimRow(data as Record<string, unknown>);

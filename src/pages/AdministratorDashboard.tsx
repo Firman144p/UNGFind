@@ -4,12 +4,16 @@ import {
   AdminAuditLogItem,
   AppRoute,
   BLUEPRINT_LIMITS,
+  CLAIM_STATUS_LABELS,
   ClaimItem,
   ClaimStatus,
+  REPORT_STATUS_LABELS,
+  REPORT_TYPE_LABELS,
   ReportItem,
   ReportPrivateDetails,
   ReportStatus,
   UserProfile,
+  getCategoryLabel,
 } from '../types';
 import { ClaimStatusTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 
@@ -36,21 +40,28 @@ interface AdministratorDashboardProps {
 }
 
 function formatDateMs(ms: number): string {
-  return new Date(ms).toLocaleDateString('en-US', {
-    month: 'short',
+  return new Date(ms).toLocaleDateString('id-ID', {
     day: 'numeric',
+    month: 'short',
     year: 'numeric',
   });
 }
 
 function formatDateTimeMs(ms: number): string {
-  return new Date(ms).toLocaleString('en-US', {
-    month: 'short',
+  return new Date(ms).toLocaleString('id-ID', {
     day: 'numeric',
+    month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function formatAuditStatus(targetType: 'report' | 'claim', status: string): string {
+  if (targetType === 'claim') {
+    return CLAIM_STATUS_LABELS[status as ClaimStatus] || status;
+  }
+  return REPORT_STATUS_LABELS[status as ReportStatus] || status;
 }
 
 export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
@@ -135,10 +146,10 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
           </div>
           <div className="flex flex-col gap-2">
             <h1 className="font-headline text-headline-lg text-light-on-surface">
-              Administrator dashboard unavailable
+              Panel Administrator tidak tersedia
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Your account (<span className="font-mono text-mono-sm text-light-on-surface">{user.email}</span>) does not currently hold administrator authorization. Administrative moderation and handover recording are restricted to explicitly authorized accounts enforced by Supabase Row Level Security policies.
+              Akun Anda (<span className="font-mono text-mono-sm text-light-on-surface">{user.email}</span>) saat ini belum memiliki izin administrator. Moderasi laporan dan pencatatan serah terima dibatasi hanya untuk akun yang diotorisasi melalui kebijakan Row Level Security Supabase.
             </p>
           </div>
           <div>
@@ -147,7 +158,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               onClick={() => onNavigate('home')}
               className="px-5 py-2.5 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
             >
-              Return to Home
+              Kembali ke Beranda
             </button>
           </div>
         </article>
@@ -187,7 +198,9 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         reportAdminNote.trim() || defaultNote,
         includeHandover ? reportHandoverDate : undefined
       );
-      setFeedback(`Updated report #${activeReport.caseCode} to "${nextStatus}".`);
+      setFeedback(
+        `Status laporan #${activeReport.caseCode} diperbarui menjadi "${REPORT_STATUS_LABELS[nextStatus]}".`
+      );
       setActiveReport(null);
     } catch (err) {
       setActionError(formatReadableError(err));
@@ -200,15 +213,15 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
     setActiveClaim(claim);
     setClaimAdminNote(claim.adminNote || '');
     setHandoverDate(claim.handoverDate || new Date().toISOString().slice(0, 10));
-    setClaimPrivateNotes('Loading private verification notes...');
+    setClaimPrivateNotes('Memuat catatan verifikasi privat...');
     setActionError(null);
     try {
       const details = await loadPrivateDetails(claim.reportId);
       setClaimPrivateNotes(
-        details?.privateNotes || 'No private verification notes recorded on this item.'
+        details?.privateNotes || 'Tidak ada catatan verifikasi privat pada laporan ini.'
       );
     } catch {
-      setClaimPrivateNotes('Unable to load private notes for this record.');
+      setClaimPrivateNotes('Tidak dapat memuat catatan privat untuk laporan ini.');
     }
   };
 
@@ -219,7 +232,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   ) => {
     if (!activeClaim) return;
     if (includeHandover && !handoverDate) {
-      setActionError('Please select a handover date before marking Completed.');
+      setActionError('Pilih tanggal serah terima terlebih dahulu sebelum menandai Selesai.');
       return;
     }
     setBusyAction(true);
@@ -232,7 +245,9 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         claimAdminNote.trim() || defaultNote,
         includeHandover ? handoverDate : undefined
       );
-      setFeedback(`Updated claim #${activeClaim.claimCode} to "${nextStatus}".`);
+      setFeedback(
+        `Status klaim #${activeClaim.claimCode} diperbarui menjadi "${CLAIM_STATUS_LABELS[nextStatus]}".`
+      );
       setActiveClaim(null);
     } catch (err) {
       setActionError(formatReadableError(err));
@@ -246,13 +261,13 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="font-body text-label-sm text-light-primary">
-            Authorized Staff Console
+            Konsol Staf Berwenang
           </span>
           <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
-            Administrator Dashboard
+            Panel Administrator
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Moderate submitted reports, verify private claim evidence, and record completed handovers with full action attribution.
+            Moderasi laporan masuk, verifikasi bukti klaim privat, dan catat serah terima barang lengkap dengan jejak tindakan.
           </p>
         </div>
 
@@ -261,7 +276,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
           onClick={() => onNavigate('home')}
           className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap"
         >
-          Exit to Public App
+          Kembali ke Aplikasi Publik
         </button>
       </div>
 
@@ -276,18 +291,18 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             onClick={() => setFeedback(null)}
             className="font-body text-label-sm text-light-primary hover:underline"
           >
-            Dismiss
+            Tutup
           </button>
         </div>
       )}
 
       <section
-        aria-label="Administrator overview"
+        aria-label="Ringkasan administrator"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex flex-col gap-1">
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Reports awaiting review
+            Laporan menunggu tinjauan
           </span>
           <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
             {pendingReportsCount}
@@ -296,7 +311,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
 
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex flex-col gap-1">
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Active reports
+            Laporan aktif
           </span>
           <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
             {activeReportsCount}
@@ -305,7 +320,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
 
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex flex-col gap-1">
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Pending claims
+            Klaim tertunda
           </span>
           <span className="font-headline text-headline-lg text-light-primary tabular-nums">
             {pendingClaimsCount}
@@ -314,7 +329,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
 
         <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex flex-col gap-1">
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Completed handovers
+            Serah terima selesai
           </span>
           <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
             {completedHandoversCount}
@@ -324,7 +339,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
 
       <div
         role="tablist"
-        aria-label="Administration queues"
+        aria-label="Antrean administrasi"
         className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-light-surface-container border border-light-outline-variant/60 self-start"
       >
         <button
@@ -338,7 +353,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               : 'text-light-on-surface-variant hover:text-light-on-surface'
           }`}
         >
-          Reports Review ({reports.length})
+          Tinjauan Laporan ({reports.length})
         </button>
         <button
           type="button"
@@ -351,7 +366,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               : 'text-light-on-surface-variant hover:text-light-on-surface'
           }`}
         >
-          Claims &amp; Handovers ({claims.length})
+          Klaim &amp; Serah Terima ({claims.length})
         </button>
         <button
           type="button"
@@ -364,7 +379,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               : 'text-light-on-surface-variant hover:text-light-on-surface'
           }`}
         >
-          Audit Log ({auditLogs.length})
+          Log Audit ({auditLogs.length})
         </button>
       </div>
 
@@ -372,32 +387,34 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
           <div className="p-4 sm:p-6 border-b border-light-outline-variant/50 flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Reports Moderation Queue
+              Antrean Moderasi Laporan
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={reportStatusFilter}
                 onChange={(e) => setReportStatusFilter(e.target.value)}
-                aria-label="Filter reports by status"
+                aria-label="Filter laporan berdasarkan status"
                 className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 px-3"
               >
-                <option value="">All statuses</option>
-                <option value="Pending Review">Pending Review</option>
-                <option value="More Information Needed">More Information Needed</option>
-                <option value="Active">Active</option>
-                <option value="Claim Submitted">Claim Submitted</option>
-                <option value="Resolved">Resolved</option>
-                <option value="Rejected">Rejected</option>
+                <option value="">Semua status</option>
+                <option value="Pending Review">{REPORT_STATUS_LABELS['Pending Review']}</option>
+                <option value="More Information Needed">
+                  {REPORT_STATUS_LABELS['More Information Needed']}
+                </option>
+                <option value="Active">{REPORT_STATUS_LABELS.Active}</option>
+                <option value="Claim Submitted">{REPORT_STATUS_LABELS['Claim Submitted']}</option>
+                <option value="Resolved">{REPORT_STATUS_LABELS.Resolved}</option>
+                <option value="Rejected">{REPORT_STATUS_LABELS.Rejected}</option>
               </select>
               <select
                 value={reportTypeFilter}
                 onChange={(e) => setReportTypeFilter(e.target.value)}
-                aria-label="Filter reports by type"
+                aria-label="Filter laporan berdasarkan jenis"
                 className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 px-3"
               >
-                <option value="">All types</option>
-                <option value="Found">Found</option>
-                <option value="Lost">Lost</option>
+                <option value="">Semua jenis</option>
+                <option value="Found">{REPORT_TYPE_LABELS.Found}</option>
+                <option value="Lost">{REPORT_TYPE_LABELS.Lost}</option>
               </select>
             </div>
           </div>
@@ -406,11 +423,11 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant/50 bg-light-surface-container-low text-light-on-surface-variant font-body text-label-sm">
-                  <th className="py-3 px-4">Case / Item</th>
-                  <th className="py-3 px-4">Type</th>
-                  <th className="py-3 px-4">Location &amp; Date</th>
-                  <th className="py-3 px-4">Status &amp; Last Reviewer</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-4">Kasus / Barang</th>
+                  <th className="py-3 px-4">Jenis</th>
+                  <th className="py-3 px-4">Lokasi &amp; Tanggal</th>
+                  <th className="py-3 px-4">Status &amp; Peninjau Terakhir</th>
+                  <th className="py-3 px-4 text-right">Tindakan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant/40 font-body text-body-sm">
@@ -420,7 +437,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                       colSpan={5}
                       className="py-8 px-4 text-center text-light-on-surface-variant"
                     >
-                      No reports match the selected filters.
+                      Tidak ada laporan yang cocok dengan filter yang dipilih.
                     </td>
                   </tr>
                 ) : (
@@ -429,7 +446,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-light-on-surface">{rep.title}</div>
                         <div className="font-mono text-mono-sm text-light-on-surface-variant">
-                          #{rep.caseCode} · {rep.category}
+                          #{rep.caseCode} · {getCategoryLabel(rep.category)}
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
@@ -443,7 +460,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                         <ReportStatusTag status={rep.status} />
                         {rep.reviewedByEmail && (
                           <div className="font-mono text-mono-sm text-light-on-surface-variant mt-1">
-                            By {rep.reviewedByEmail}
+                            Oleh {rep.reviewedByEmail}
                             {rep.reviewedAtMs ? ` · ${formatDateTimeMs(rep.reviewedAtMs)}` : ''}
                           </div>
                         )}
@@ -458,7 +475,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                               : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
                           }`}
                         >
-                          Review Report
+                          Tinjau Laporan
                         </button>
                       </td>
                     </tr>
@@ -472,20 +489,22 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
           <div className="p-4 sm:p-6 border-b border-light-outline-variant/50 flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Claims &amp; Handovers Queue
+              Antrean Klaim &amp; Serah Terima
             </h2>
             <select
               value={claimStatusFilter}
               onChange={(e) => setClaimStatusFilter(e.target.value)}
-              aria-label="Filter claims by status"
+              aria-label="Filter klaim berdasarkan status"
               className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 px-3"
             >
-              <option value="">All statuses</option>
-              <option value="Pending Review">Pending Review</option>
-              <option value="More Information Needed">More Information Needed</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
-              <option value="Completed">Completed</option>
+              <option value="">Semua status</option>
+              <option value="Pending Review">{CLAIM_STATUS_LABELS['Pending Review']}</option>
+              <option value="More Information Needed">
+                {CLAIM_STATUS_LABELS['More Information Needed']}
+              </option>
+              <option value="Approved">{CLAIM_STATUS_LABELS.Approved}</option>
+              <option value="Rejected">{CLAIM_STATUS_LABELS.Rejected}</option>
+              <option value="Completed">{CLAIM_STATUS_LABELS.Completed}</option>
             </select>
           </div>
 
@@ -493,11 +512,11 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant/50 bg-light-surface-container-low text-light-on-surface-variant font-body text-label-sm">
-                  <th className="py-3 px-4">Case / Item</th>
-                  <th className="py-3 px-4">Submitted</th>
-                  <th className="py-3 px-4">Handover Date</th>
-                  <th className="py-3 px-4">Status &amp; Reviewed By</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-4">Kasus / Barang</th>
+                  <th className="py-3 px-4">Diajukan</th>
+                  <th className="py-3 px-4">Tanggal Serah Terima</th>
+                  <th className="py-3 px-4">Status &amp; Ditinjau Oleh</th>
+                  <th className="py-3 px-4 text-right">Tindakan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant/40 font-body text-body-sm">
@@ -507,7 +526,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                       colSpan={5}
                       className="py-8 px-4 text-center text-light-on-surface-variant"
                     >
-                      No claims match the selected filters.
+                      Tidak ada klaim yang cocok dengan filter yang dipilih.
                     </td>
                   </tr>
                 ) : (
@@ -518,7 +537,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                           {claim.reportTitle}
                         </div>
                         <div className="font-mono text-mono-sm text-light-on-surface-variant">
-                          Claim #{claim.claimCode} · {claim.claimantName}
+                          Klaim #{claim.claimCode} · {claim.claimantName}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 tabular-nums">
@@ -536,7 +555,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                         <ClaimStatusTag status={claim.status} />
                         {claim.reviewedByEmail && (
                           <div className="font-mono text-mono-sm text-light-on-surface-variant mt-1">
-                            By {claim.reviewedByEmail}
+                            Oleh {claim.reviewedByEmail}
                             {claim.reviewedAtMs ? ` · ${formatDateTimeMs(claim.reviewedAtMs)}` : ''}
                           </div>
                         )}
@@ -551,7 +570,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                               : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
                           }`}
                         >
-                          Review Evidence
+                          Tinjau Bukti
                         </button>
                       </td>
                     </tr>
@@ -566,10 +585,10 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
           <div className="p-4 sm:p-6 border-b border-light-outline-variant/50 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="font-headline text-headline-md text-light-on-surface">
-                Administrator Action Audit Log
+                Log Audit Tindakan Administrator
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Database-enforced record of who moderated each report or claim and when handovers were recorded.
+                Catatan dari basis data mengenai siapa yang memoderasi setiap laporan atau klaim serta waktu serah terima dicatat.
               </p>
             </div>
           </div>
@@ -578,11 +597,11 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant/50 bg-light-surface-container-low text-light-on-surface-variant font-body text-label-sm">
-                  <th className="py-3 px-4">Timestamp</th>
+                  <th className="py-3 px-4">Waktu</th>
                   <th className="py-3 px-4">Administrator</th>
-                  <th className="py-3 px-4">Action</th>
+                  <th className="py-3 px-4">Tindakan</th>
                   <th className="py-3 px-4">Target</th>
-                  <th className="py-3 px-4">Transition &amp; Note</th>
+                  <th className="py-3 px-4">Perubahan &amp; Catatan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant/40 font-body text-body-sm">
@@ -592,7 +611,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                       colSpan={5}
                       className="py-8 px-4 text-center text-light-on-surface-variant"
                     >
-                      No administrative actions recorded yet.
+                      Belum ada tindakan administratif yang tercatat.
                     </td>
                   </tr>
                 ) : (
@@ -602,22 +621,24 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                         {formatDateTimeMs(log.createdAtMs)}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-mono-sm">
-                        {log.actorEmail || 'Authorized Admin'}
+                        {log.actorEmail || 'Admin Berwenang'}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         {log.actionType === 'HANDOVER_RECORDED'
-                          ? 'Handover Recorded'
+                          ? 'Serah Terima Dicatat'
                           : log.actionType === 'CLAIM_MODERATED'
-                          ? 'Claim Reviewed'
-                          : 'Report Reviewed'}
+                          ? 'Klaim Ditinjau'
+                          : 'Laporan Ditinjau'}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-mono-sm">
-                        {log.targetType}:{log.targetId}
+                        {log.targetType === 'claim' ? 'klaim' : 'laporan'}:{log.targetId}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-light-on-surface">
-                          {log.previousStatus ? `${log.previousStatus} → ` : ''}
-                          {log.newStatus}
+                          {log.previousStatus
+                            ? `${formatAuditStatus(log.targetType, log.previousStatus)} → `
+                            : ''}
+                          {formatAuditStatus(log.targetType, log.newStatus)}
                           {log.handoverDate ? ` (${log.handoverDate})` : ''}
                         </div>
                         {log.note && (
@@ -649,7 +670,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="font-body text-label-sm text-light-primary">
-                  Report Moderation
+                  Moderasi Laporan
                 </span>
                 <h2
                   id="admin-report-modal-title"
@@ -658,13 +679,13 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                   {activeReport.title} · #{activeReport.caseCode}
                 </h2>
                 <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                  {activeReport.type} · {activeReport.location} ({activeReport.incidentDate})
+                  {REPORT_TYPE_LABELS[activeReport.type]} · {activeReport.location} ({activeReport.incidentDate})
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveReport(null)}
-                aria-label="Close report review"
+                aria-label="Tutup tinjauan laporan"
                 className="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -680,7 +701,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             )}
 
             <div className="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 p-4 flex flex-col gap-2">
-              <span className="font-body text-label-sm text-light-primary">Public description</span>
+              <span className="font-body text-label-sm text-light-primary">Deskripsi publik</span>
               <p className="font-body text-body-sm text-light-on-surface">
                 {activeReport.description}
               </p>
@@ -691,30 +712,30 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   lock
                 </span>
-                Private notes &amp; reporter info
+                Catatan privat &amp; info pelapor
               </span>
               {loadingPrivate ? (
-                <p className="font-body text-body-sm text-light-on-surface-variant">Loading...</p>
+                <p className="font-body text-body-sm text-light-on-surface-variant">Memuat...</p>
               ) : reportPrivate ? (
                 <>
                   <p className="font-body text-body-sm text-light-on-surface">
-                    {reportPrivate.privateNotes || 'No private notes recorded.'}
+                    {reportPrivate.privateNotes || 'Tidak ada catatan privat yang tercatat.'}
                   </p>
                   <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                    Submitted by: {reportPrivate.reporterName} ({reportPrivate.reporterEmail})
+                    Dikirim oleh: {reportPrivate.reporterName} ({reportPrivate.reporterEmail})
                   </span>
                 </>
               ) : (
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  No private verification notes attached.
+                  Tidak ada catatan verifikasi privat terlampir.
                 </p>
               )}
             </div>
 
             {activeReport.reviewedByEmail && (
               <div className="font-mono text-mono-sm text-light-on-surface-variant">
-                Last reviewed by {activeReport.reviewedByEmail}
-                {activeReport.reviewedAtMs ? ` on ${formatDateTimeMs(activeReport.reviewedAtMs)}` : ''}
+                Terakhir ditinjau oleh {activeReport.reviewedByEmail}
+                {activeReport.reviewedAtMs ? ` pada ${formatDateTimeMs(activeReport.reviewedAtMs)}` : ''}
               </div>
             )}
 
@@ -723,7 +744,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 htmlFor="admin-report-note-input"
                 className="font-body text-label-sm text-light-on-surface"
               >
-                Staff moderation note (visible to reporter)
+                Catatan moderasi staf (ditampilkan kepada pelapor)
               </label>
               <input
                 id="admin-report-note-input"
@@ -731,7 +752,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 maxLength={BLUEPRINT_LIMITS.MAX_ADMIN_NOTE_LENGTH}
                 value={reportAdminNote}
                 onChange={(e) => setReportAdminNote(e.target.value)}
-                placeholder="Reason for approval, rejection, or requested information..."
+                placeholder="Alasan persetujuan, penolakan, atau informasi tambahan yang diminta..."
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
               />
             </div>
@@ -743,12 +764,12 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 onClick={() =>
                   handleReportDecision(
                     'Active',
-                    'Reviewed and published to the campus catalog.'
+                    'Telah ditinjau dan dipublikasikan ke katalog kampus.'
                   )
                 }
                 className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
               >
-                Approve &amp; Publish
+                Setujui &amp; Publikasikan
               </button>
               <button
                 type="button"
@@ -756,12 +777,12 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 onClick={() =>
                   handleReportDecision(
                     'More Information Needed',
-                    'Please clarify item appearance or exact campus location so we can publish.'
+                    'Mohon perjelas ciri-ciri barang atau lokasi pasti di kampus agar laporan dapat dipublikasikan.'
                   )
                 }
                 className="px-4 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
               >
-                Request More Info
+                Minta Info Tambahan
               </button>
               <button
                 type="button"
@@ -769,25 +790,25 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 onClick={() =>
                   handleReportDecision(
                     'Rejected',
-                    'Report rejected by campus administration.'
+                    'Laporan ditolak oleh administrator kampus.'
                   )
                 }
                 className="px-4 py-2 rounded-md border border-light-error/40 text-light-error font-body text-label-md hover:bg-light-error-container/30 disabled:opacity-60"
               >
-                Reject Report
+                Tolak Laporan
               </button>
             </div>
 
             <div className="rounded-lg bg-light-surface-container-low border border-light-primary/30 p-4 flex flex-col gap-2">
               <h3 className="font-headline text-headline-sm text-light-on-surface">
-                Mark Resolved / Record Handover
+                Tandai Selesai / Catat Serah Terima
               </h3>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="date"
                   value={reportHandoverDate}
                   onChange={(e) => setReportHandoverDate(e.target.value)}
-                  aria-label="Report handover date"
+                  aria-label="Tanggal serah terima laporan"
                   className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
                 />
                 <button
@@ -796,13 +817,13 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                   onClick={() =>
                     handleReportDecision(
                       'Resolved',
-                      'Item resolved and handover date recorded by staff.',
+                      'Kasus selesai dan tanggal serah terima telah dicatat oleh staf.',
                       true
                     )
                   }
                   className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
                 >
-                  Mark Resolved &amp; Record Date
+                  Tandai Selesai &amp; Catat Tanggal
                 </button>
               </div>
             </div>
@@ -824,22 +845,22 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="font-body text-label-sm text-light-primary">
-                  Restricted Claim Verification
+                  Verifikasi Klaim Terbatas
                 </span>
                 <h2
                   id="admin-modal-title"
                   className="font-headline text-headline-md text-light-on-surface"
                 >
-                  {activeClaim.reportTitle} · Claim #{activeClaim.claimCode}
+                  {activeClaim.reportTitle} · Klaim #{activeClaim.claimCode}
                 </h2>
                 <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                  Claimant: {activeClaim.claimantName} ({activeClaim.claimantEmail})
+                  Pengklaim: {activeClaim.claimantName} ({activeClaim.claimantEmail})
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveClaim(null)}
-                aria-label="Close review"
+                aria-label="Tutup tinjauan"
                 className="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -860,7 +881,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     lock
                   </span>
-                  Found-item private notes
+                  Catatan privat barang ditemukan
                 </span>
                 <p className="font-body text-body-sm text-light-on-surface">
                   {claimPrivateNotes}
@@ -871,14 +892,14 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     fact_check
                   </span>
-                  Claimant private evidence
+                  Bukti privat pengklaim
                 </span>
                 <p className="font-body text-body-sm text-light-on-surface">
                   “{activeClaim.evidence}”
                 </p>
                 {activeClaim.lastSeenContext && (
                   <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
-                    Last seen: {activeClaim.lastSeenContext}
+                    Terakhir terlihat: {activeClaim.lastSeenContext}
                   </p>
                 )}
               </div>
@@ -886,8 +907,8 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
 
             {activeClaim.reviewedByEmail && (
               <div className="font-mono text-mono-sm text-light-on-surface-variant">
-                Last reviewed by {activeClaim.reviewedByEmail}
-                {activeClaim.reviewedAtMs ? ` on ${formatDateTimeMs(activeClaim.reviewedAtMs)}` : ''}
+                Terakhir ditinjau oleh {activeClaim.reviewedByEmail}
+                {activeClaim.reviewedAtMs ? ` pada ${formatDateTimeMs(activeClaim.reviewedAtMs)}` : ''}
               </div>
             )}
 
@@ -896,7 +917,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 htmlFor="admin-note-input"
                 className="font-body text-label-sm text-light-on-surface"
               >
-                Staff decision note (shown to claimant)
+                Catatan keputusan staf (ditampilkan kepada pengklaim)
               </label>
               <input
                 id="admin-note-input"
@@ -904,7 +925,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 maxLength={BLUEPRINT_LIMITS.MAX_ADMIN_NOTE_LENGTH}
                 value={claimAdminNote}
                 onChange={(e) => setClaimAdminNote(e.target.value)}
-                placeholder="Optional note or requested verification detail..."
+                placeholder="Catatan opsional atau detail verifikasi tambahan..."
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
               />
             </div>
@@ -916,12 +937,12 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 onClick={() =>
                   handleClaimDecision(
                     'Approved',
-                    'Ownership evidence verified. Bring your UNG ID card to schedule handover.'
+                    'Bukti kepemilikan telah diverifikasi. Bawa KTM/identitas UNG Anda untuk menjadwalkan serah terima.'
                   )
                 }
                 className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
               >
-                Approve Claim
+                Setujui Klaim
               </button>
               <button
                 type="button"
@@ -929,12 +950,12 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 onClick={() =>
                   handleClaimDecision(
                     'More Information Needed',
-                    'Staff requested an additional distinctive detail before approving handover.'
+                    'Staf meminta detail ciri khusus tambahan sebelum menyetujui serah terima.'
                   )
                 }
                 className="px-4 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
               >
-                Request More Info
+                Minta Info Tambahan
               </button>
               <button
                 type="button"
@@ -942,28 +963,28 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 onClick={() =>
                   handleClaimDecision(
                     'Rejected',
-                    'Submitted details could not be matched to the private item record.'
+                    'Detail yang dikirimkan tidak cocok dengan catatan privat barang.'
                   )
                 }
                 className="px-4 py-2 rounded-md border border-light-error/40 text-light-error font-body text-label-md hover:bg-light-error-container/30 disabled:opacity-60"
               >
-                Reject Claim
+                Tolak Klaim
               </button>
             </div>
 
             <div className="rounded-lg bg-light-surface-container-low border border-light-primary/30 p-4 flex flex-col gap-2">
               <h3 className="font-headline text-headline-sm text-light-on-surface">
-                Record Handover
+                Catat Serah Terima
               </h3>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Confirm the handover date after verifying the claimant’s UNG ID in person.
+                Konfirmasikan tanggal serah terima setelah memverifikasi kartu identitas UNG pengklaim secara langsung.
               </p>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="date"
                   value={handoverDate}
                   onChange={(e) => setHandoverDate(e.target.value)}
-                  aria-label="Handover date"
+                  aria-label="Tanggal serah terima"
                   className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
                 />
                 <button
@@ -972,13 +993,13 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                   onClick={() =>
                     handleClaimDecision(
                       'Completed',
-                      'Verified by staff and handed over.',
+                      'Telah diverifikasi oleh staf dan diserahterimakan.',
                       true
                     )
                   }
                   className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
                 >
-                  Confirm Handover &amp; Mark Resolved
+                  Konfirmasi Serah Terima &amp; Selesai
                 </button>
               </div>
             </div>

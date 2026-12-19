@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { formatReadableError } from '../supabase';
-import { AppRoute, BLUEPRINT_LIMITS, ClaimItem, ReportItem } from '../types';
+import {
+  AppRoute,
+  BLUEPRINT_LIMITS,
+  ClaimItem,
+  REPORT_TYPE_LABELS,
+  ReportItem,
+} from '../types';
 import { SafeImage } from '../components/SafeImage';
 import { formatDisplayDate } from './HomeDashboard';
 
@@ -37,18 +43,18 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eligible) {
-      setErrorMsg('Only active found-item reports are eligible for ownership claims.');
+      setErrorMsg('Hanya laporan barang ditemukan yang aktif yang dapat diajukan klaim kepemilikan.');
       return;
     }
     if (evidence.trim().length < 5) {
       setErrorMsg(
-        'Please describe at least one distinctive detail proving ownership (minimum 5 characters).'
+        'Jelaskan setidaknya satu detail ciri khusus yang membuktikan kepemilikan (minimal 5 karakter).'
       );
       return;
     }
     if (!acknowledged) {
       setErrorMsg(
-        'Please confirm that submitting a claim does not guarantee return and requires administrator approval.'
+        'Harap konfirmasi bahwa pengajuan klaim tidak menjamin pengembalian dan memerlukan persetujuan administrator.'
       );
       return;
     }
@@ -72,7 +78,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
           onClick={() => onNavigate('home')}
           className="hover:text-light-primary"
         >
-          Home
+          Beranda
         </button>
         <span aria-hidden="true">/</span>
         <button
@@ -80,7 +86,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
           onClick={() => onNavigate('browse')}
           className="hover:text-light-primary"
         >
-          Browse Reports
+          Jelajahi Laporan
         </button>
         <span aria-hidden="true">/</span>
         <button
@@ -91,15 +97,15 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
           {report.title}
         </button>
         <span aria-hidden="true">/</span>
-        <span className="text-light-on-surface font-semibold">Submit a Claim</span>
+        <span className="text-light-on-surface font-semibold">Ajukan Klaim</span>
       </nav>
 
       <header className="flex flex-col gap-1">
         <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
-          Submit a Claim
+          Ajukan Klaim
         </h1>
         <p className="font-body text-body-md text-light-on-surface-variant">
-          Provide private ownership details so an authorized administrator can verify this item belongs to you.
+          Berikan detail kepemilikan pribadi agar administrator resmi dapat memverifikasi bahwa barang ini milik Anda.
         </p>
       </header>
 
@@ -116,11 +122,11 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
               {report.title}
             </h2>
             <span className="font-mono text-mono-sm text-light-on-surface-variant">
-              Case #{report.caseCode}
+              Kasus #{report.caseCode}
             </span>
           </div>
           <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-            {report.location} · {report.type} {formatDisplayDate(report.incidentDate)}
+            {report.location} · {REPORT_TYPE_LABELS[report.type]} {formatDisplayDate(report.incidentDate)}
           </p>
         </div>
       </section>
@@ -154,11 +160,11 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
               <span className="material-symbols-outlined text-[28px]">mark_email_read</span>
             </div>
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Claim submitted for review
+              Klaim dikirim untuk ditinjau
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant max-w-md">
-              Claim <span className="font-mono text-mono-sm text-light-on-surface">#{createdClaim.claimCode}</span> is now{' '}
-              <span className="font-semibold text-light-on-surface">Pending Review</span>. Submitting a claim does not guarantee the item will be returned until an authorized administrator verifies your evidence and approves handover.
+              Klaim <span className="font-mono text-mono-sm text-light-on-surface">#{createdClaim.claimCode}</span> kini berstatus{' '}
+              <span className="font-semibold text-light-on-surface">Menunggu Tinjauan</span>. Pengajuan klaim tidak menjamin barang akan dikembalikan sebelum administrator resmi memverifikasi bukti dan menyetujui serah terima.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
@@ -166,28 +172,28 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 onClick={() => onNavigate('my-claims')}
                 className="px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors"
               >
-                View My Claims
+                Lihat Klaim Saya
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('browse')}
                 className="px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
               >
-                Back to Browse
+                Kembali ke Daftar
               </button>
             </div>
           </div>
         ) : !eligible ? (
           <div className="py-6 text-center flex flex-col items-center gap-3">
             <p className="font-body text-body-md text-light-on-surface-variant max-w-md">
-              This report is not currently eligible for ownership claims. Claims can only be submitted on active found-item reports.
+              Laporan ini saat ini tidak memenuhi syarat untuk klaim kepemilikan. Klaim hanya dapat diajukan pada laporan barang ditemukan yang aktif.
             </p>
             <button
               type="button"
               onClick={onCancel}
               className="px-5 py-2.5 rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low"
             >
-              Return to Report
+              Kembali ke Laporan
             </button>
           </div>
         ) : (
@@ -200,8 +206,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 lock
               </span>
               <div className="font-body text-body-sm">
-                <span className="font-semibold text-light-on-surface">Private evidence:</span> Your
-                claim description is stored in a restricted table visible only to you and authorized UNG Find administrators. Submitting a claim does not guarantee the item will be returned.
+                <span className="font-semibold text-light-on-surface">Bukti pribadi:</span> Deskripsi klaim Anda disimpan di tabel terbatas yang hanya dapat dilihat oleh Anda dan administrator UNG Find resmi. Mengajukan klaim tidak menjamin pengembalian barang.
               </div>
             </div>
 
@@ -210,7 +215,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 htmlFor="claim-evidence"
                 className="font-body text-label-md text-light-on-surface"
               >
-                Distinctive ownership details *
+                Detail ciri khusus kepemilikan *
               </label>
               <textarea
                 id="claim-evidence"
@@ -218,7 +223,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 maxLength={BLUEPRINT_LIMITS.MAX_EVIDENCE_LENGTH}
                 value={evidence}
                 onChange={(e) => setEvidence(e.target.value)}
-                placeholder="Describe items inside, unique stickers, keychains, serial numbers, scratches, or initials that only the owner would know..."
+                placeholder="Jelaskan isi di dalamnya, stiker unik, gantungan kunci, nomor seri, goresan, atau inisial yang hanya diketahui pemilik..."
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5"
               />
             </div>
@@ -228,7 +233,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 htmlFor="claim-when"
                 className="font-body text-label-md text-light-on-surface"
               >
-                Where and when did you last have it?
+                Di mana dan kapan terakhir kali Anda membawanya?
               </label>
               <input
                 id="claim-when"
@@ -236,7 +241,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 maxLength={BLUEPRINT_LIMITS.MAX_LAST_SEEN_LENGTH}
                 value={lastSeenContext}
                 onChange={(e) => setLastSeenContext(e.target.value)}
-                placeholder="e.g., Central Library 2nd floor study tables, Dec 15 around 10:30"
+                placeholder="mis. Meja belajar Perpustakaan Pusat lantai 2, 15 Des sekitar 10.30"
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
               />
             </div>
@@ -253,7 +258,7 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 htmlFor="claim-ack"
                 className="font-body text-body-sm text-light-on-surface-variant"
               >
-                I understand that submitting a claim does not guarantee the item will be returned, and every claim must be verified and approved by an authorized administrator before handover.
+                Saya memahami bahwa pengajuan klaim tidak menjamin barang akan dikembalikan, dan setiap klaim harus diverifikasi serta disetujui oleh administrator resmi sebelum serah terima.
               </label>
             </div>
 
@@ -263,14 +268,14 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
                 onClick={onCancel}
                 className="inline-flex items-center justify-center px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
                 className="inline-flex items-center justify-center px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors disabled:opacity-60"
               >
-                {submitting ? 'Submitting Claim...' : 'Submit Claim'}
+                {submitting ? 'Mengirim Klaim...' : 'Kirim Klaim'}
               </button>
             </div>
           </div>

@@ -1,6 +1,6 @@
 {
   "name": "UNG Find",
-  "description": "Campus lost-and-found platform for the Universitas Negeri Gorontalo community.",
+  "description": "Platform barang hilang dan ditemukan untuk mahasiswa Universitas Negeri Gorontalo.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

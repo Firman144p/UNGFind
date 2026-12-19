@@ -54,13 +54,13 @@ Google Sign-In and Sign-Up both use Supabase Google OAuth without asking for a p
    - Set **Site URL** to your primary app URL (e.g. `http://localhost:3000` in development, or your production URL).
    - Under **Redirect URLs**, add every URL where users sign in (for example `http://localhost:3000/**` and your hosted app URLs `https://.../**`).
 
-> **Domain Enforcement:** After Google returns to the app, accounts whose parsed, lowercased email domain is neither `ung.ac.id` nor an official subdomain ending in `.ung.ac.id` (such as `@mahasiswa.ung.ac.id`) are automatically signed out and shown the *"Access isn't available yet"* message. PostgreSQL RLS (`public.is_ung_user()` / `public.is_ung_email()`) also rejects lookalike and external domains at the database layer. *(If you previously ran `0001_initial_schema.sql`, also run `supabase/migrations/0003_allow_ung_subdomains.sql` in the SQL Editor.)*
+> **Domain Enforcement:** After Google returns to the app, accounts whose parsed, lowercased email domain is not `mahasiswa.ung.ac.id` (`@mahasiswa.ung.ac.id`) are automatically signed out and shown the *"Akses belum tersedia"* message. PostgreSQL RLS (`public.is_ung_user()` / `public.is_ung_email()`) also rejects all other domains at the database layer. *(Run `supabase/migrations/0005_restrict_mahasiswa_ung_only.sql` in the SQL Editor to enforce `@mahasiswa.ung.ac.id` strictly.)*
 
 ## 5. Authorize Staff Administrators
 
-By default, every verified UNG user (`@ung.ac.id` or official subdomain) is created as a `member` and **cannot** grant themselves administrator privileges. To authorize an administrator:
+By default, every verified student account (`@mahasiswa.ung.ac.id`) is created as a `member` and **cannot** grant themselves administrator privileges. To authorize an administrator:
 
-1. Have the authorized staff member sign in once with their UNG Google account (`@ung.ac.id` or official `.ung.ac.id` subdomain).
+1. Have the authorized administrator sign in once with their `@mahasiswa.ung.ac.id` Google account.
 2. Look up their `id` (UUID) in **Supabase Dashboard → Authentication → Users**.
 3. Run the following SQL in the **Supabase SQL Editor** (runs with elevated SQL Editor privileges):
 

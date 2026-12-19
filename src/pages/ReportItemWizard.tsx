@@ -11,9 +11,11 @@ import {
   CAMPUS_AREAS,
   ITEM_CATEGORIES,
   ItemCategory,
+  REPORT_TYPE_LABELS,
   ReportItem,
   ReportType,
   UserProfile,
+  getCategoryLabel,
 } from '../types';
 import { CreateReportInput, generateSafeId } from '../services/supabaseService';
 
@@ -70,7 +72,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
     setValidationError(null);
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setValidationError('Please choose a valid image file (JPG, PNG, or WebP).');
+      setValidationError('Pilih file gambar yang valid (JPG, PNG, atau WebP).');
       return;
     }
 
@@ -83,20 +85,20 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
 
   const handleNextStep1 = () => {
     if (title.trim().length < 2) {
-      setValidationError('Please enter an item name (at least 2 characters).');
+      setValidationError('Masukkan nama barang (minimal 2 karakter).');
       return;
     }
     if (!category) {
-      setValidationError('Please select a category for the item.');
+      setValidationError('Pilih kategori barang.');
       return;
     }
     if (description.trim().length < 5) {
-      setValidationError('Please provide a public description (at least 5 characters).');
+      setValidationError('Masukkan deskripsi publik (minimal 5 karakter).');
       return;
     }
     if (isFound && privateNotes.trim().length < 5) {
       setValidationError(
-        'For found items, please enter private verification details (at least 5 characters) so staff can confirm ownership.'
+        'Untuk barang temuan, masukkan detail verifikasi pribadi (minimal 5 karakter) agar petugas dapat memastikan kepemilikan.'
       );
       return;
     }
@@ -106,15 +108,15 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
 
   const handleNextStep2 = () => {
     if (!campusArea) {
-      setValidationError('Please select the campus building or area.');
+      setValidationError('Pilih gedung atau area kampus.');
       return;
     }
     if (locationDetail.trim().length < 2) {
-      setValidationError('Please enter the specific spot where the item was lost or found.');
+      setValidationError('Masukkan lokasi spesifik tempat barang hilang atau ditemukan.');
       return;
     }
     if (!incidentDate) {
-      setValidationError('Please select the date.');
+      setValidationError('Pilih tanggal kejadian.');
       return;
     }
     setValidationError(null);
@@ -138,7 +140,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
     if (photoFile) {
       if (!isStorageConfigured) {
         setStorageWarning(
-          'Optional photo upload is unavailable because Supabase Storage is not configured. Remove the attached photo to submit your report without an image.'
+          'Unggah foto opsional tidak tersedia karena Supabase Storage belum dikonfigurasi. Hapus foto untuk mengirim laporan tanpa gambar.'
         );
         return;
       }
@@ -152,7 +154,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
           setStorageWarning(err.message);
         } else {
           setStorageWarning(
-            'Photo upload could not be completed. Remove the attached photo to submit your report without an image.'
+            'Unggah foto tidak dapat diselesaikan. Hapus foto untuk mengirim laporan tanpa gambar.'
           );
         }
         return;
@@ -168,7 +170,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
         title: title.trim(),
         category,
         description: description.trim(),
-        privateNotes: privateNotes.trim() || 'No extra private verification notes provided.',
+        privateNotes: privateNotes.trim() || 'Tidak ada catatan verifikasi pribadi tambahan.',
         location: fullLocation,
         campusArea,
         incidentDate,
@@ -195,23 +197,23 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
           onClick={() => onNavigate('home')}
           className="hover:text-light-primary"
         >
-          Home
+          Beranda
         </button>
         <span aria-hidden="true">/</span>
         <span className="text-light-on-surface font-semibold">
-          {isFound ? 'Report a Found Item' : 'Report a Lost Item'}
+          {isFound ? 'Laporkan Barang Ditemukan' : 'Laporkan Barang Hilang'}
         </span>
       </nav>
 
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
-            {isFound ? 'Report a Found Item' : 'Report a Lost Item'}
+            {isFound ? 'Laporkan Barang Ditemukan' : 'Laporkan Barang Hilang'}
           </h1>
           {!createdReport && (
             <div
               role="group"
-              aria-label="Report type"
+              aria-label="Jenis laporan"
               className="inline-flex items-center gap-1 p-1 rounded-lg bg-light-surface-container border border-light-outline-variant/60"
             >
               <button
@@ -223,7 +225,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                     : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
-                Lost item
+                Barang hilang
               </button>
               <button
                 type="button"
@@ -234,20 +236,20 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                     : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
-                Found item
+                Barang ditemukan
               </button>
             </div>
           )}
         </div>
         <p className="font-body text-body-md text-light-on-surface-variant">
           {isFound
-            ? 'Log an item you found on campus. Distinctive verification details stay private for administrators.'
-            : 'Share general details about what you lost so the UNG community and staff can keep an eye out.'}
+            ? 'Catat barang yang Anda temukan di kampus. Detail verifikasi khusus tetap dirahasiakan hanya untuk administrator.'
+            : 'Bagikan informasi umum barang yang hilang agar mahasiswa UNG dan petugas dapat membantu mencari.'}
         </p>
       </header>
 
       {!createdReport && (
-        <ol className="grid grid-cols-3 gap-2.5" aria-label="Form steps">
+        <ol className="grid grid-cols-3 gap-2.5" aria-label="Langkah formulir">
           <li
             className={`rounded-lg p-3 border font-body text-label-md ${
               step === 1
@@ -255,7 +257,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 : 'border-light-outline-variant/60 bg-light-surface-container-low text-light-on-surface-variant'
             }`}
           >
-            {isFound ? '1. Item & notes' : '1. Item details'}
+            {isFound ? '1. Barang & catatan' : '1. Detail barang'}
           </li>
           <li
             className={`rounded-lg p-3 border font-body text-label-md ${
@@ -264,7 +266,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 : 'border-light-outline-variant/60 bg-light-surface-container-low text-light-on-surface-variant'
             }`}
           >
-            2. Location &amp; time
+            2. Lokasi &amp; waktu
           </li>
           <li
             className={`rounded-lg p-3 border font-body text-label-md ${
@@ -273,7 +275,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 : 'border-light-outline-variant/60 bg-light-surface-container-low text-light-on-surface-variant'
             }`}
           >
-            3. Review &amp; submit
+            3. Tinjau &amp; kirim
           </li>
         </ol>
       )}
@@ -319,7 +321,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   onClick={clearPhoto}
                   className="px-3.5 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-error/40 text-light-error font-body text-label-sm hover:bg-light-error-container/30"
                 >
-                  Remove photo to continue without photo
+                  Hapus foto untuk melanjutkan tanpa foto
                 </button>
               </div>
             )}
@@ -335,11 +337,11 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
               <span className="material-symbols-outlined text-[28px]">check_circle</span>
             </div>
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              {isFound ? 'Found-item report submitted' : 'Lost-item report submitted'}
+              {isFound ? 'Laporan barang ditemukan terkirim' : 'Laporan barang hilang terkirim'}
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant max-w-md">
-              Case <span className="font-mono text-mono-sm text-light-on-surface">#{createdReport.caseCode}</span> has been saved and marked{' '}
-              <span className="font-semibold text-light-on-surface">Pending Review</span>. UNG users can see the report while an authorized administrator reviews it. Private verification details stay restricted.
+              Kasus <span className="font-mono text-mono-sm text-light-on-surface">#{createdReport.caseCode}</span> telah disimpan dan ditandai{' '}
+              <span className="font-semibold text-light-on-surface">Menunggu Tinjauan</span>. Mahasiswa UNG dapat melihat ringkasan laporan sementara administrator meninjaunya. Detail verifikasi pribadi tetap dirahasiakan.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
@@ -347,14 +349,14 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 onClick={() => onNavigate('my-reports')}
                 className="px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors"
               >
-                View My Reports
+                Lihat Laporan Saya
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('home')}
                 className="px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
               >
-                Back to Home
+                Kembali ke Beranda
               </button>
             </div>
           </div>
@@ -366,7 +368,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-item-name"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  Item name *
+                  Nama barang *
                 </label>
                 <input
                   id="report-item-name"
@@ -375,7 +377,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
-                    isFound ? 'e.g., Navy Canvas Backpack' : 'e.g., USB-C Laptop Charger'
+                    isFound ? 'mis. Ransel Kanvas Biru Dongker' : 'mis. Charger Laptop USB-C'
                   }
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
                 />
@@ -386,7 +388,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-item-category"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  Category *
+                  Kategori *
                 </label>
                 <select
                   id="report-item-category"
@@ -394,7 +396,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   onChange={(e) => setCategory(e.target.value as ItemCategory)}
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
                 >
-                  <option value="">Select a category</option>
+                  <option value="">Pilih kategori</option>
                   {ITEM_CATEGORIES.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
@@ -409,7 +411,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 htmlFor="report-item-desc"
                 className="font-body text-label-md text-light-on-surface"
               >
-                {isFound ? 'Public general description *' : 'General description *'}
+                {isFound ? 'Deskripsi umum publik *' : 'Deskripsi umum *'}
               </label>
               <textarea
                 id="report-item-desc"
@@ -419,8 +421,8 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={
                   isFound
-                    ? 'Keep this general (e.g., Navy canvas backpack). Save specific contents for the private section below.'
-                    : 'Describe color, size, or general appearance without sharing sensitive personal info...'
+                    ? 'Buat deskripsi umum saja (mis. Ransel kanvas biru dongker). Simpan detail isi khusus pada kolom pribadi di bawah.'
+                    : 'Jelaskan warna, ukuran, atau tampilan umum tanpa mencantumkan data pribadi sensitif...'
                 }
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5"
               />
@@ -433,14 +435,14 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                     lock
                   </span>
                   <span className="font-body text-label-md">
-                    Private verification details (Administrators only) *
+                    Detail verifikasi pribadi (Khusus administrator) *
                   </span>
                 </div>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  These details never appear publicly. Administrators compare them against ownership claims.
+                  Detail ini tidak pernah ditampilkan ke publik. Administrator akan mencocokkannya dengan klaim kepemilikan.
                 </p>
                 <label htmlFor="report-private-notes" className="sr-only">
-                  Distinctive private details
+                  Detail ciri khusus pribadi
                 </label>
                 <textarea
                   id="report-private-notes"
@@ -448,7 +450,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   maxLength={BLUEPRINT_LIMITS.MAX_PRIVATE_NOTES_LENGTH}
                   value={privateNotes}
                   onChange={(e) => setPrivateNotes(e.target.value)}
-                  placeholder="e.g., Contains a blue scientific calculator, Gorontalo keychain, and notebook with initials..."
+                  placeholder="mis. Berisi kalkulator ilmiah biru, gantungan kunci Gorontalo, dan buku catatan berinisial..."
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5"
                 />
               </div>
@@ -458,7 +460,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-private-notes-lost"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  Private identifying notes (Optional — hidden from public)
+                  Catatan pengenal pribadi (Opsional — tersembunyi dari publik)
                 </label>
                 <input
                   id="report-private-notes-lost"
@@ -466,7 +468,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   maxLength={BLUEPRINT_LIMITS.MAX_PRIVATE_NOTES_LENGTH}
                   value={privateNotes}
                   onChange={(e) => setPrivateNotes(e.target.value)}
-                  placeholder="Optional serial number, engraving, or hidden mark for staff verification..."
+                  placeholder="Nomor seri, ukiran, atau tanda tersembunyi untuk verifikasi petugas..."
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
                 />
               </div>
@@ -474,7 +476,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
 
             <div className="flex flex-col gap-1.5">
               <span className="font-body text-label-md text-light-on-surface">
-                Optional photo
+                Foto opsional
               </span>
               {!isStorageConfigured ? (
                 <div
@@ -488,7 +490,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                     cloud_off
                   </span>
                   <span className="font-body text-body-sm">
-                    Photo upload is unavailable because optional Supabase Storage is not enabled. You can complete and submit your report without a photo.
+                    Unggah foto tidak tersedia karena Supabase Storage opsional belum diaktifkan. Anda tetap dapat mengirim laporan tanpa foto.
                   </span>
                 </div>
               ) : (
@@ -502,7 +504,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                           className="w-36 h-24 object-cover rounded-md border border-light-outline-variant/50"
                         />
                         <span className="font-body text-label-md text-light-primary">
-                          Selected: {photoFile.name} (Click to choose another)
+                          Dipilih: {photoFile.name} (Klik untuk ganti)
                         </span>
                       </>
                     ) : (
@@ -514,10 +516,10 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                           add_photo_alternate
                         </span>
                         <span className="font-body text-label-md text-light-on-surface">
-                          Upload a reference photo (optional)
+                          Unggah foto referensi (opsional)
                         </span>
                         <span className="font-body text-body-sm text-light-on-surface-variant">
-                          JPG, PNG, or WebP. Photos are compressed on your device and must fit within 1 MB. Avoid photos revealing IDs or private verification details.
+                          JPG, PNG, atau WebP. Foto dikompresi di perangkat Anda dengan batas maksimal 1 MB. Hindari foto yang menampilkan kartu identitas atau detail verifikasi pribadi.
                         </span>
                       </>
                     )}
@@ -534,7 +536,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                       onClick={clearPhoto}
                       className="self-start font-body text-label-sm text-light-error hover:underline"
                     >
-                      Remove selected photo
+                      Hapus foto terpilih
                     </button>
                   )}
                 </div>
@@ -547,7 +549,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 onClick={handleNextStep1}
                 className="px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors"
               >
-                Continue to Location
+                Lanjut ke Lokasi
               </button>
             </div>
           </div>
@@ -559,7 +561,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-campus-area"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  Campus building / area *
+                  Gedung / area kampus *
                 </label>
                 <select
                   id="report-campus-area"
@@ -580,7 +582,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-location-detail"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  {isFound ? 'Specific spot found *' : 'Specific spot lost *'}
+                  {isFound ? 'Titik lokasi ditemukan *' : 'Titik lokasi hilang *'}
                 </label>
                 <input
                   id="report-location-detail"
@@ -588,7 +590,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   maxLength={BLUEPRINT_LIMITS.MAX_LOCATION_LENGTH}
                   value={locationDetail}
                   onChange={(e) => setLocationDetail(e.target.value)}
-                  placeholder={isFound ? 'e.g., 2nd Floor Reading Tables' : 'e.g., Room B204'}
+                  placeholder={isFound ? 'mis. Meja Baca Lantai 2' : 'mis. Ruang B204'}
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
                 />
               </div>
@@ -600,7 +602,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-date"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  {isFound ? 'Date found *' : 'Approximate date lost *'}
+                  {isFound ? 'Tanggal ditemukan *' : 'Perkiraan tanggal hilang *'}
                 </label>
                 <input
                   id="report-date"
@@ -616,7 +618,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-time"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  Approximate time
+                  Perkiraan waktu
                 </label>
                 <input
                   id="report-time"
@@ -637,34 +639,34 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 }}
                 className="px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
               >
-                Back
+                Kembali
               </button>
               <button
                 type="button"
                 onClick={handleNextStep2}
                 className="px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors"
               >
-                Review Report
+                Tinjau Laporan
               </button>
             </div>
           </div>
         ) : (
           <div className="flex flex-col gap-4">
             <h2 className="font-headline text-headline-sm text-light-on-surface">
-              {isFound ? 'Review your found-item report' : 'Review your lost-item report'}
+              {isFound ? 'Tinjau laporan barang ditemukan' : 'Tinjau laporan barang hilang'}
             </h2>
             <dl className="rounded-lg bg-light-surface-container-low border border-light-outline-variant/50 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <dt className="font-body text-label-sm text-light-on-surface-variant">
-                  Type, Item &amp; Category
+                  Jenis, Barang &amp; Kategori
                 </dt>
                 <dd className="font-body text-body-md text-light-on-surface font-semibold">
-                  {reportType}: {title} ({category})
+                  {REPORT_TYPE_LABELS[reportType]}: {title} ({getCategoryLabel(category)})
                 </dd>
               </div>
               <div>
                 <dt className="font-body text-label-sm text-light-on-surface-variant">
-                  Location, Date &amp; Time
+                  Lokasi, Tanggal &amp; Waktu
                 </dt>
                 <dd className="font-body text-body-md text-light-on-surface tabular-nums">
                   {fullLocation} · {incidentDate}
@@ -673,7 +675,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
               </div>
               <div className="sm:col-span-2">
                 <dt className="font-body text-label-sm text-light-on-surface-variant">
-                  Public description
+                  Deskripsi publik
                 </dt>
                 <dd className="font-body text-body-md text-light-on-surface-variant">
                   {description}
@@ -682,7 +684,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
               {privateNotes && (
                 <div className="sm:col-span-2">
                   <dt className="font-body text-label-sm text-light-on-surface-variant">
-                    Private verification notes (Hidden from public)
+                    Catatan verifikasi pribadi (Tersembunyi dari publik)
                   </dt>
                   <dd className="font-body text-body-md text-light-on-surface-variant">
                     {privateNotes}
@@ -692,10 +694,10 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
               {photoFile && (
                 <div className="sm:col-span-2">
                   <dt className="font-body text-label-sm text-light-on-surface-variant">
-                    Attached photo
+                    Foto terlampir
                   </dt>
                   <dd className="font-body text-body-sm text-light-on-surface mt-1">
-                    {photoFile.name} (Uploads to private Supabase Storage on submit)
+                    {photoFile.name} (Diunggah ke Supabase Storage privat saat dikirim)
                   </dd>
                 </div>
               )}
@@ -711,7 +713,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 disabled={isBusy}
                 className="px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors disabled:opacity-60"
               >
-                Back
+                Kembali
               </button>
               <button
                 type="submit"
@@ -719,12 +721,12 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 className="px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors disabled:opacity-60"
               >
                 {uploadingPhoto
-                  ? 'Uploading photo...'
+                  ? 'Mengunggah foto...'
                   : submitting
-                  ? 'Submitting...'
+                  ? 'Mengirim...'
                   : isFound
-                  ? 'Submit Found Report'
-                  : 'Submit Lost Report'}
+                  ? 'Kirim Laporan Temuan'
+                  : 'Kirim Laporan Kehilangan'}
               </button>
             </div>
           </div>

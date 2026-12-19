@@ -17,7 +17,7 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      message: error?.message || 'An unexpected error occurred.',
+      message: error?.message || 'Terjadi kesalahan yang tidak terduga.',
     };
   }
 
@@ -27,10 +27,10 @@ export class ErrorBoundary extends React.Component<
       try {
         const parsed = JSON.parse(this.state.message);
         if (parsed && typeof parsed.error === 'string') {
-          readableMessage = `${parsed.error} (${parsed.operationType || 'operation'} on ${parsed.path || 'database'})`;
+          readableMessage = `${parsed.error} (${parsed.operationType || 'operasi'} pada ${parsed.path || 'basis data'})`;
         }
       } catch {
-        // Non-JSON error message
+        // Pesan kesalahan bukan JSON
       }
 
       return (
@@ -42,7 +42,7 @@ export class ErrorBoundary extends React.Component<
               </span>
             </div>
             <h1 className="font-headline text-headline-md text-light-on-surface">
-              Something went wrong
+              Terjadi kesalahan
             </h1>
             <p className="font-body text-body-sm text-light-on-surface-variant break-words">
               {readableMessage}
@@ -52,7 +52,7 @@ export class ErrorBoundary extends React.Component<
               onClick={() => window.location.reload()}
               className="self-start px-5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors"
             >
-              Reload application
+              Muat ulang aplikasi
             </button>
           </div>
         </div>

@@ -1,9 +1,16 @@
 import React from 'react';
-import { ClaimStatus, ReportStatus, ReportType } from '../types';
+import {
+  CLAIM_STATUS_LABELS,
+  ClaimStatus,
+  REPORT_STATUS_LABELS,
+  REPORT_TYPE_LABELS,
+  ReportStatus,
+  ReportType,
+} from '../types';
 
 export const DemoTag: React.FC = () => (
   <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container border border-light-outline-variant/70 text-light-on-surface-variant font-mono text-mono-sm whitespace-nowrap shrink-0">
-    Demo data
+    Data demo
   </span>
 );
 
@@ -11,7 +18,8 @@ export const ReportTypeTag: React.FC<{ type: ReportType; verbose?: boolean }> = 
   type,
   verbose = false,
 }) => {
-  const label = verbose ? `${type} Item` : type;
+  const baseLabel = REPORT_TYPE_LABELS[type];
+  const label = verbose ? `Barang ${baseLabel}` : baseLabel;
   if (type === 'Lost') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container/60 text-light-on-error-container font-body text-label-sm whitespace-nowrap shrink-0">
@@ -27,80 +35,82 @@ export const ReportTypeTag: React.FC<{ type: ReportType; verbose?: boolean }> = 
 };
 
 export const ReportStatusTag: React.FC<{ status: ReportStatus }> = ({ status }) => {
+  const label = REPORT_STATUS_LABELS[status] || status;
   if (status === 'Active') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm whitespace-nowrap shrink-0">
-        Active
+        {label}
       </span>
     );
   }
   if (status === 'Pending Review') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-tertiary-container/15 text-light-tertiary font-body text-label-sm whitespace-nowrap shrink-0">
-        Pending Review
+        {label}
       </span>
     );
   }
   if (status === 'More Information Needed') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-primary font-body text-label-sm whitespace-nowrap shrink-0">
-        More Info Needed
+        {label}
       </span>
     );
   }
   if (status === 'Claim Submitted') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-sky-tint text-light-primary font-body text-label-sm whitespace-nowrap shrink-0">
-        Claim Submitted
+        {label}
       </span>
     );
   }
   if (status === 'Rejected') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-body text-label-sm whitespace-nowrap shrink-0">
-        Rejected
+        {label}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
-      Resolved
+      {label}
     </span>
   );
 };
 
 export const ClaimStatusTag: React.FC<{ status: ClaimStatus }> = ({ status }) => {
+  const label = CLAIM_STATUS_LABELS[status] || status;
   if (status === 'Pending Review') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm whitespace-nowrap shrink-0">
-        Pending Review
+        {label}
       </span>
     );
   }
   if (status === 'More Information Needed') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-primary font-body text-label-sm whitespace-nowrap shrink-0">
-        More Information Needed
+        {label}
       </span>
     );
   }
   if (status === 'Approved') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-sky-tint text-light-primary font-body text-label-sm whitespace-nowrap shrink-0">
-        Approved
+        {label}
       </span>
     );
   }
   if (status === 'Rejected') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-body text-label-sm whitespace-nowrap shrink-0">
-        Rejected
+        {label}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
-      Completed
+      {label}
     </span>
   );
 };
