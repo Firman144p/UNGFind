@@ -54,25 +54,13 @@ Google Sign-In and Sign-Up both use Supabase Google OAuth without asking for a p
    - Set **Site URL** to your primary app URL (e.g. `http://localhost:3000` in development, or your production URL).
    - Under **Redirect URLs**, add every URL where users sign in (for example `http://localhost:3000/**` and your hosted app URLs `https://.../**`).
 
-> **Domain Enforcement:** After Google returns to the app, accounts whose parsed, lowercased email domain is not `mahasiswa.ung.ac.id` (`@mahasiswa.ung.ac.id`) are automatically signed out and shown the *"Akses belum tersedia"* message. PostgreSQL RLS (`public.is_ung_user()` / `public.is_ung_email()`) also rejects all other domains at the database layer. *(Run `supabase/migrations/0005_restrict_mahasiswa_ung_only.sql` in the SQL Editor to enforce `@mahasiswa.ung.ac.id` strictly.)*
+> **Domain enforcement:** Student accounts must use `@mahasiswa.ung.ac.id`. The designated administrator account is a single explicit exception, provisioned only through `supabase/migrations/0007_designated_admin_google_account.sql`. Other personal Gmail accounts remain blocked. PostgreSQL RLS remains the final authorization check.
 
-## 5. Authorize Staff Administrators
+## 5. Designated Administrator Google Account
 
-By default, every verified student account (`@mahasiswa.ung.ac.id`) is created as a `member` and **cannot** grant themselves administrator privileges. To authorize an administrator:
+Students continue to use verified `@mahasiswa.ung.ac.id` Google accounts. One explicitly designated administrator may use `firmanpratama144p@gmail.com`. The application allows only that exact email as an exception; Supabase also verifies the Google-authenticated email and provisions its user ID into `public.admin_accounts`. The admin role is enforced in PostgreSQL RLS, not only in the interface. Other personal Gmail accounts are not allowed.
 
-1. Have the authorized administrator sign in once with their `@mahasiswa.ung.ac.id` Google account.
-2. Look up their `id` (UUID) in **Supabase Dashboard → Authentication → Users**.
-3. Run the following SQL in the **Supabase SQL Editor** (runs with elevated SQL Editor privileges):
-
-```sql
-INSERT INTO public.admin_accounts (user_id, granted_by, notes)
-VALUES ('<USER_AUTH_UUID>', 'campus-ops-lead', 'Authorized UNG Find staff administrator')
-ON CONFLICT (user_id) DO NOTHING;
-```
-
-*(Alternatively, assign `app_metadata` `{ "role": "admin" }` via the Supabase Admin API / Auth server SDK—never `user_metadata`.)*
-
-If no administrator accounts are added, the Administrator Dashboard remains unavailable to all users.
+To enable this account, run `supabase/migrations/0007_designated_admin_google_account.sql` in the Supabase SQL Editor. The migration adds the exact email exception to the database policy, allows the account to create its own member profile, and provisions it as an administrator after Google verifies the email. No `service_role` key is used in the browser. After the first successful sign-in, the app opens the Administrator Dashboard automatically.
 
 ## 6. Optional Photo Storage Setup (Not Required)
 
