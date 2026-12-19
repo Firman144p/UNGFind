@@ -76,6 +76,12 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
       return;
     }
 
+    if (file.size > BLUEPRINT_LIMITS.MAX_SOURCE_PHOTO_BYTES) {
+      e.target.value = '';
+      setValidationError('Foto yang dipilih lebih dari 5 MB. Pilih JPG, PNG, atau WebP yang lebih kecil.');
+      return;
+    }
+
     if (photoPreviewUrl) {
       URL.revokeObjectURL(photoPreviewUrl);
     }
@@ -519,7 +525,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                           Unggah foto referensi (opsional)
                         </span>
                         <span className="font-body text-body-sm text-light-on-surface-variant">
-                          JPG, PNG, atau WebP. Foto dikompresi di perangkat Anda dengan batas maksimal 1 MB. Hindari foto yang menampilkan kartu identitas atau detail verifikasi pribadi.
+                          JPG, PNG, atau WebP hingga 5 MB. Foto dikompresi di perangkat Anda menjadi WebP maksimal 1 MB sebelum diunggah. Hindari foto yang menampilkan kartu identitas atau detail verifikasi pribadi.
                         </span>
                       </>
                     )}
