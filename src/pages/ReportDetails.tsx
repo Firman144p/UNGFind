@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AppRoute,
   BLUEPRINT_LIMITS,
@@ -19,17 +19,21 @@ import {
   isChatSchemaMissingError,
   postReportComment,
   subscribeReportComments,
+  togglePinReportComment,
 } from '../services/chatService';
+import { findReportMatches } from '../utils/matching';
 import { SafeImage } from '../components/SafeImage';
 import { DemoTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 import { formatDisplayDate } from './HomeDashboard';
 
 interface ReportDetailsProps {
   report: ReportItem;
+  allReports?: ReportItem[];
   user: UserProfile;
   previewMode?: boolean;
   loadPrivateDetails: (reportId: string) => Promise<ReportPrivateDetails | null>;
   onNavigate: (route: AppRoute) => void;
+  onOpenReport?: (reportId: string, demoItem?: ReportItem) => void;
   onStartClaim: (report: ReportItem) => void;
   onStartDirectChat?: (report: ReportItem) => Promise<void>;
 }
@@ -45,10 +49,12 @@ function formatCommentTime(ms: number): string {
 
 export const ReportDetails: React.FC<ReportDetailsProps> = ({
   report,
+  allReports = [],
   user,
   previewMode = false,
   loadPrivateDetails,
   onNavigate,
+  onOpenReport,
   onStartClaim,
   onStartDirectChat,
 }) => {
@@ -61,6 +67,23 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   const [commentsSchemaMissing, setCommentsSchemaMissing] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
   const [directChatError, setDirectChatError] = useState<string | null>(null);
+  const [pinningId, setPinningId] = useState<string | null>(null);
+
+  const potentialMatches = useMemo(
+    () => findReportMatches(report, allReports, 4),
+    [report, allReports]
+  );
+
+  const sortedComments = useMemo(
+    () =>
+      [...comments].sort((a, b) => {
+        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+          return a.isPinned ? -1 : 1;
+        }
+        return a.createdAtMs - b.createdAtMs;
+      }),
+    [comments]
+  );
 
   const canViewPrivate =
     !previewMode && !report.isDemo && (user.role === 'admin' || report.reporterId === user.uid);
@@ -125,6 +148,11 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
       },
       (deletedId) => {
         setComments((prev) => prev.filter((item) => item.id !== deletedId));
+      },
+      (updated) => {
+        setComments((prev) =>
+          prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+        );
       }
     );
 
@@ -183,6 +211,25 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
       setComments((prev) => prev.filter((item) => item.id !== commentId));
     } catch (err) {
       setCommentError(formatReadableError(err));
+    }
+  };
+
+  const handleTogglePinComment = async (comment: ReportCommentItem) => {
+    if (previewMode || report.isDemo || pinningId) return;
+    const nextPinned = !comment.isPinned;
+    setPinningId(comment.id);
+    setCommentError(null);
+    try {
+      await togglePinReportComment(comment.id, nextPinned);
+      setComments((prev) =>
+        prev.map((item) =>
+          item.id === comment.id ? { ...item, isPinned: nextPinned } : item
+        )
+      );
+    } catch (err) {
+      setCommentError(formatReadableError(err));
+    } finally {
+      setPinningId(null);
     }
   };
 
@@ -449,6 +496,72 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
         </div>
       </article>
 
+      {potentialMatches.length > 0 && (
+        <section
+          aria-label="Kemungkinan kecocokan otomatis"
+          className="rounded-xl bg-light-surface-container-lowest border border-light-primary/30 p-6 sm:p-8 flex flex-col gap-4"
+        >
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">
+                auto_awesome
+              </span>
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                Kemungkinan Kecocokan ({potentialMatches.length})
+              </h2>
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Laporan {report.type === 'Lost' ? 'barang ditemukan' : 'barang hilang'} yang mirip berdasarkan kategori, lokasi, tanggal, dan kata kunci.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {potentialMatches.map((match) => (
+              <article
+                key={match.report.id}
+                className="rounded-lg bg-light-surface-container-low/70 border border-light-outline-variant/60 p-3.5 flex items-start gap-3 hover:border-light-primary/50 transition-colors"
+              >
+                <SafeImage
+                  src={match.report.imageUrl}
+                  alt={match.report.title}
+                  className="w-16 h-16 rounded-md object-cover shrink-0"
+                  fallbackIcon={match.report.type === 'Lost' ? 'search_off' : 'inventory_2'}
+                />
+                <div className="min-w-0 flex-1 flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ReportTypeTag type={match.report.type} />
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-[11px] font-bold">
+                      {match.score}% cocok
+                    </span>
+                  </div>
+                  <h3 className="font-headline text-label-lg text-light-on-surface truncate">
+                    {match.report.title}
+                  </h3>
+                  <span className="font-body text-[12px] text-light-on-surface-variant truncate">
+                    {match.report.location} · {formatDisplayDate(match.report.incidentDate)}
+                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-body text-[11px] text-light-primary truncate">
+                      {match.reasons.join(' · ')}
+                    </span>
+                    {onOpenReport && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenReport(match.report.id, match.report.isDemo ? match.report : undefined)
+                        }
+                        className="font-body text-[12px] font-semibold text-light-primary hover:underline whitespace-nowrap shrink-0"
+                      >
+                        Buka →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section
         aria-label="Komentar laporan"
         className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 flex flex-col gap-5"
@@ -538,16 +651,24 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
               Belum ada komentar pada laporan ini.
             </p>
           ) : (
-            comments.map((cmt) => {
+            sortedComments.map((cmt) => {
               const initial = (cmt.authorName || 'M').charAt(0).toUpperCase();
               const canDelete =
                 !previewMode &&
                 !report.isDemo &&
                 (cmt.authorId === user.uid || user.role === 'admin');
+              const canPin =
+                !previewMode &&
+                !report.isDemo &&
+                (report.reporterId === user.uid || user.role === 'admin');
               return (
                 <article
                   key={cmt.id}
-                  className="animate-msg-pop rounded-lg bg-light-surface-container-low/70 border border-light-outline-variant/50 p-4 flex items-start gap-3"
+                  className={`animate-msg-pop rounded-lg p-4 flex items-start gap-3 border ${
+                    cmt.isPinned
+                      ? 'bg-sky-tint/30 border-light-primary/40'
+                      : 'bg-light-surface-container-low/70 border-light-outline-variant/50'
+                  }`}
                 >
                   <div className="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm shrink-0">
                     {initial}
@@ -563,19 +684,42 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                             {report.type === 'Lost' ? 'Pemilik' : 'Pelapor'}
                           </span>
                         )}
+                        {cmt.isPinned && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary text-light-on-primary font-body text-[11px] font-semibold">
+                            <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                              push_pin
+                            </span>
+                            Disematkan
+                          </span>
+                        )}
                         <span className="font-body text-[12px] text-light-on-surface-variant tabular-nums">
                           {formatCommentTime(cmt.createdAtMs)}
                         </span>
                       </div>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteComment(cmt.id)}
-                          className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error"
-                        >
-                          Hapus
-                        </button>
-                      )}
+                      <div className="flex items-center gap-3">
+                        {canPin && (
+                          <button
+                            type="button"
+                            disabled={pinningId === cmt.id}
+                            onClick={() => void handleTogglePinComment(cmt)}
+                            className="inline-flex items-center gap-1 font-body text-[12px] text-light-primary hover:underline disabled:opacity-50"
+                          >
+                            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                              push_pin
+                            </span>
+                            <span>{cmt.isPinned ? 'Lepas' : 'Sematkan'}</span>
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteComment(cmt.id)}
+                            className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <p className="font-body text-body-sm text-light-on-surface whitespace-pre-wrap break-words">
                       {cmt.body}

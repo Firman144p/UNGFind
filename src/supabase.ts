@@ -218,6 +218,57 @@ export async function uploadReportPhoto(
   return Promise.race([uploadTask(), timeoutPromise]);
 }
 
+export async function uploadChatPhoto(
+  file: File,
+  userId: string,
+  scope: string
+): Promise<UploadedPhotoResult> {
+  if (!supabase || !isStorageConfigured) {
+    throw new StorageUploadError(
+      'Pengiriman foto chat saat ini dinonaktifkan karena Supabase Storage belum dikonfigurasi.'
+    );
+  }
+
+  const safeScope = scope.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'general';
+  const compressed = await compressPhoto(file);
+  const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '')}.webp`;
+  const objectPath = `chat/${safeScope}/${userId}/${cleanFileName}`;
+
+  const uploadTask = async (): Promise<UploadedPhotoResult> => {
+    const { data, error } = await supabase.storage
+      .from(SUPABASE_STORAGE_BUCKET)
+      .upload(objectPath, compressed, {
+        contentType: 'image/webp',
+        upsert: false,
+      });
+
+    if (error || !data) {
+      throw new StorageUploadError(
+        error?.message
+          ? `Gagal mengunggah foto chat (${error.message}).`
+          : 'Gagal mengunggah foto chat. Pastikan kebijakan penyimpanan chat telah diterapkan.'
+      );
+    }
+
+    const { data: signed } = await supabase.storage
+      .from(SUPABASE_STORAGE_BUCKET)
+      .createSignedUrl(data.path, 3600);
+
+    return {
+      path: data.path,
+      signedUrl: signed?.signedUrl,
+    };
+  };
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    setTimeout(() => {
+      reject(new StorageUploadError('Waktu unggah foto habis. Coba pilih foto lain atau kirim pesan teks.'));
+    }, 12000);
+  });
+
+  return Promise.race([uploadTask(), timeoutPromise]);
+}
+
 export async function resolveStorageUrls(paths: string[]): Promise<Record<string, string>> {
   if (!supabase || !isStorageConfigured || paths.length === 0) {
     return {};

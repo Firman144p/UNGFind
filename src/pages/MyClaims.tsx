@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { formatReadableError } from '../supabase';
 import { AppRoute, BLUEPRINT_LIMITS, ClaimItem } from '../types';
 import { ClaimStatusTag } from '../components/StatusPill';
@@ -41,6 +42,19 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
   const [additionalContext, setAdditionalContext] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [resubmitError, setResubmitError] = useState<string | null>(null);
+  const [copiedClaimId, setCopiedClaimId] = useState<string | null>(null);
+
+  const handleCopyPickupCode = async (claimId: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedClaimId(claimId);
+      window.setTimeout(() => {
+        setCopiedClaimId((curr) => (curr === claimId ? null : curr));
+      }, 2200);
+    } catch {
+      // Fallback if clipboard blocked
+    }
+  };
 
   const handleSaveAdditional = async (claim: ClaimItem) => {
     if (additionalEvidence.trim().length < 5) {
@@ -191,6 +205,45 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
                 </span>{' '}
                 {claim.evidence}
               </div>
+
+              {claim.status === 'Approved' && claim.pickupCode && (
+                <div className="rounded-xl bg-sky-tint/30 border border-light-primary/35 p-4 flex flex-col sm:flex-row items-center gap-4">
+                  <div className="p-2.5 rounded-lg bg-white border border-light-outline-variant/60 shrink-0 shadow-sm">
+                    <QRCodeSVG
+                      value={claim.pickupCode}
+                      size={112}
+                      level="M"
+                      includeMargin={false}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 flex flex-col items-center sm:items-start gap-2 text-center sm:text-left">
+                    <span className="inline-flex items-center gap-1.5 font-body text-label-sm text-light-primary">
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        qr_code_2
+                      </span>
+                      Kartu Pengambilan Barang (Pickup Pass)
+                    </span>
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                      <span className="font-mono text-headline-sm font-bold tracking-wider text-light-on-surface bg-light-surface-container-lowest border border-light-outline-variant px-3 py-1 rounded-md">
+                        {claim.pickupCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyPickupCode(claim.id, claim.pickupCode!)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-body text-label-sm hover:bg-light-surface-container-low"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          {copiedClaimId === claim.id ? 'check' : 'content_copy'}
+                        </span>
+                        <span>{copiedClaimId === claim.id ? 'Tersalin' : 'Salin Kode'}</span>
+                      </button>
+                    </div>
+                    <p className="font-body text-[13px] text-light-on-surface-variant">
+                      Tunjukkan kode QR atau kode ambil ini beserta kartu identitas UNG Anda kepada administrator saat serah terima barang.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {claim.status === 'More Information Needed' && (
                 <div className="pt-2">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import {
   checkGoogleProviderEnabled,
@@ -21,13 +21,16 @@ import { AdministratorDashboard } from './pages/AdministratorDashboard';
 import {
   CreateReportInput,
   UpdateMyReportInput,
+  autoCloseStaleReportsAdmin,
   createReport,
   deleteClaimAdmin,
   deleteReportAdmin,
   ensureUserProfile,
+  fetchActiveAnnouncements,
   fetchAdminAuditLogsAdmin,
   fetchAllClaimsAdmin,
   fetchAllReportsAdmin,
+  fetchMyActiveRestriction,
   fetchMyClaims,
   fetchMyReports,
   fetchPublicReports,
@@ -41,7 +44,11 @@ import {
 } from './services/supabaseService';
 import {
   AdminAuditLogItem,
+  AppNotificationItem,
   AppRoute,
+  CHAT_ROOMS,
+  CampusAnnouncementItem,
+  ChatRoomId,
   ClaimItem,
   ClaimStatus,
   ReportItem,
@@ -49,6 +56,7 @@ import {
   ReportStatus,
   UserAffiliation,
   UserProfile,
+  UserRestrictionItem,
   isAllowedLoginEmail,
 } from './types';
 import {
@@ -57,7 +65,55 @@ import {
   PREVIEW_USER,
   isPreviewModeAvailable,
 } from './data/previewConfig';
-import { getOrCreateDirectThread } from './services/chatService';
+import {
+  getOrCreateDirectThread,
+  subscribeCampusAnnouncements,
+  subscribeGlobalChatMessages,
+  subscribeGlobalDirectMessages,
+  subscribeNewLostReports,
+} from './services/chatService';
+import { playNotificationChime } from './utils/sound';
+
+const MAX_NOTIFICATIONS = 30;
+const EMPTY_ROOM_UNREAD: Record<ChatRoomId, number> = {
+  umum: 0,
+  'barang-hilang': 0,
+  'barang-temuan': 0,
+};
+
+function getNotifStorageKey(uid: string): string {
+  return `ungfind_notifications_${uid}`;
+}
+
+function loadStoredNotifications(uid: string): AppNotificationItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(getNotifStorageKey(uid));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, MAX_NOTIFICATIONS) as AppNotificationItem[];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredNotifications(uid: string, items: AppNotificationItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getNotifStorageKey(uid),
+      JSON.stringify(items.slice(0, MAX_NOTIFICATIONS))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getBrowserNotifPermission(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  return window.Notification.permission;
+}
 
 function readOAuthCallbackError(): string | null {
   if (typeof window === 'undefined') return null;
@@ -103,6 +159,8 @@ function AppContent() {
   const [adminReports, setAdminReports] = useState<ReportItem[]>([]);
   const [adminClaims, setAdminClaims] = useState<ClaimItem[]>([]);
   const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [announcements, setAnnouncements] = useState<CampusAnnouncementItem[]>([]);
+  const [activeRestriction, setActiveRestriction] = useState<UserRestrictionItem | null>(null);
   const [selectedDemoReport, setSelectedDemoReport] = useState<ReportItem | null>(null);
 
   const [dataLoading, setDataLoading] = useState(false);
@@ -110,16 +168,389 @@ function AppContent() {
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [browseKeyword, setBrowseKeyword] = useState('');
   const [chatInitialTab, setChatInitialTab] = useState<'rooms' | 'direct'>('rooms');
+  const [chatInitialRoom, setChatInitialRoom] = useState<ChatRoomId>('umum');
   const [chatInitialThreadId, setChatInitialThreadId] = useState<string | null>(null);
+
+  const [notifications, setNotifications] = useState<AppNotificationItem[]>([]);
+  const [activeToast, setActiveToast] = useState<AppNotificationItem | null>(null);
+  const [bellPulse, setBellPulse] = useState(false);
+  const [unreadRoomCounts, setUnreadRoomCounts] =
+    useState<Record<ChatRoomId, number>>(EMPTY_ROOM_UNREAD);
+  const [unreadDirectCounts, setUnreadDirectCounts] = useState<Record<string, number>>({});
+  const [browserNotifPermission, setBrowserNotifPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getBrowserNotifPermission());
+  const [browserNotifEnabled, setBrowserNotifEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('ungfind_browser_notif') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [notifSoundEnabled, setNotifSoundEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('ungfind_notif_sound');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const routeRef = useRef<AppRoute>(route);
+  const activeChatTabRef = useRef<'rooms' | 'direct'>('rooms');
+  const activeChatRoomRef = useRef<ChatRoomId>('umum');
+  const activeDirectThreadRef = useRef<string | null>(null);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const toastTimerRef = useRef<number | null>(null);
+  const bellTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    routeRef.current = route;
+  }, [route]);
+
+  const pushNotification = useCallback(
+    (item: AppNotificationItem) => {
+      if (!user) return;
+      setNotifications((prev) => {
+        if (prev.some((existing) => existing.id === item.id)) return prev;
+        const next = [item, ...prev].slice(0, MAX_NOTIFICATIONS);
+        saveStoredNotifications(user.uid, next);
+        return next;
+      });
+
+      setActiveToast(item);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => {
+        setActiveToast((curr) => (curr?.id === item.id ? null : curr));
+      }, 5500);
+
+      setBellPulse(true);
+      if (bellTimerRef.current) window.clearTimeout(bellTimerRef.current);
+      bellTimerRef.current = window.setTimeout(() => {
+        setBellPulse(false);
+      }, 750);
+
+      if (notifSoundEnabled) {
+        playNotificationChime();
+      }
+
+      if (
+        browserNotifEnabled &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        window.Notification.permission === 'granted' &&
+        document.hidden
+      ) {
+        try {
+          new window.Notification(item.title, {
+            body: item.body,
+            tag: item.id,
+          });
+        } catch {
+          // Ignore environments that restrict Notification constructor
+        }
+      }
+    },
+    [user, browserNotifEnabled, notifSoundEnabled]
+  );
+
+  // Load saved notifications for signed-in user
+  useEffect(() => {
+    if (!user || previewMode) {
+      setNotifications([]);
+      setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
+      setUnreadDirectCounts({});
+      setActiveToast(null);
+      return;
+    }
+    const saved = loadStoredNotifications(user.uid);
+    setNotifications(saved);
+    // Hydrate unread chat bubbles from unread stored chat notifications
+    const roomCounts: Record<ChatRoomId, number> = { ...EMPTY_ROOM_UNREAD };
+    const dmCounts: Record<string, number> = {};
+    for (const item of saved) {
+      seenEventIdsRef.current.add(item.id);
+      if (item.read) continue;
+      if (item.kind === 'chat_room' && item.roomId) {
+        roomCounts[item.roomId] = (roomCounts[item.roomId] || 0) + 1;
+      } else if (item.kind === 'direct_message' && item.threadId) {
+        dmCounts[item.threadId] = (dmCounts[item.threadId] || 0) + 1;
+      }
+    }
+    setUnreadRoomCounts(roomCounts);
+    setUnreadDirectCounts(dmCounts);
+  }, [user, previewMode]);
+
+  // Global Supabase Realtime subscriptions for incoming chats & new lost reports
+  useEffect(() => {
+    if (!user || previewMode) return;
+
+    const roomLabels = new Map(CHAT_ROOMS.map((r) => [r.id, r.label]));
+
+    const unsubChat = subscribeGlobalChatMessages((msg) => {
+      if (msg.senderId === user.uid) return;
+      const eventId = `chat:${msg.id}`;
+      if (seenEventIdsRef.current.has(eventId)) return;
+      seenEventIdsRef.current.add(eventId);
+
+      const viewingThisRoom =
+        routeRef.current === 'chat-room' &&
+        activeChatTabRef.current === 'rooms' &&
+        activeChatRoomRef.current === msg.roomId;
+
+      if (viewingThisRoom) return;
+
+      setUnreadRoomCounts((prev) => ({
+        ...prev,
+        [msg.roomId]: (prev[msg.roomId] || 0) + 1,
+      }));
+
+      const roomName = roomLabels.get(msg.roomId) || msg.roomId;
+      pushNotification({
+        id: eventId,
+        kind: 'chat_room',
+        title: `Pesan baru di ${roomName}`,
+        body: `${msg.senderName}: ${msg.body}`,
+        createdAtMs: msg.createdAtMs,
+        read: false,
+        roomId: msg.roomId,
+      });
+    });
+
+    const unsubDirect = subscribeGlobalDirectMessages((msg) => {
+      if (msg.senderId === user.uid) return;
+      const eventId = `dm:${msg.id}`;
+      if (seenEventIdsRef.current.has(eventId)) return;
+      seenEventIdsRef.current.add(eventId);
+
+      const viewingThisThread =
+        routeRef.current === 'chat-room' &&
+        activeChatTabRef.current === 'direct' &&
+        activeDirectThreadRef.current === msg.threadId;
+
+      if (viewingThisThread) return;
+
+      setUnreadDirectCounts((prev) => ({
+        ...prev,
+        [msg.threadId]: (prev[msg.threadId] || 0) + 1,
+      }));
+
+      pushNotification({
+        id: eventId,
+        kind: 'direct_message',
+        title: `Chat dari ${msg.senderName}`,
+        body: msg.body,
+        createdAtMs: msg.createdAtMs,
+        read: false,
+        threadId: msg.threadId,
+      });
+    });
+
+    const unsubLost = subscribeNewLostReports((lostRep) => {
+      if (lostRep.reporterId === user.uid) return;
+      const eventId = `lost:${lostRep.id}`;
+      if (seenEventIdsRef.current.has(eventId)) return;
+      seenEventIdsRef.current.add(eventId);
+
+      pushNotification({
+        id: eventId,
+        kind: 'new_lost_item',
+        title: 'Laporan Barang Hilang Baru',
+        body: lostRep.location
+          ? `${lostRep.title} — ${lostRep.location}`
+          : lostRep.title,
+        createdAtMs: lostRep.createdAtMs,
+        read: false,
+        reportId: lostRep.id,
+      });
+
+      fetchPublicReports()
+        .then((pub) => {
+          setReports((prev) => {
+            const byId = new Map<string, ReportItem>();
+            for (const r of pub) byId.set(r.id, r);
+            for (const r of prev) {
+              if (!byId.has(r.id)) byId.set(r.id, r);
+            }
+            return Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+          });
+        })
+        .catch(() => {});
+    });
+
+    const unsubAnnouncements = subscribeCampusAnnouncements(() => {
+      fetchActiveAnnouncements()
+        .then(setAnnouncements)
+        .catch(() => {});
+    });
+
+    return () => {
+      unsubChat();
+      unsubDirect();
+      unsubLost();
+      unsubAnnouncements();
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (bellTimerRef.current) window.clearTimeout(bellTimerRef.current);
+    };
+  }, [user, previewMode, pushNotification]);
+
+  const handleChatViewChange = useCallback(
+    (view: { tab: 'rooms' | 'direct'; roomId: ChatRoomId; threadId: string | null }) => {
+      activeChatTabRef.current = view.tab;
+      activeChatRoomRef.current = view.roomId;
+      activeDirectThreadRef.current = view.threadId;
+
+      if (view.tab === 'rooms') {
+        setUnreadRoomCounts((prev) => {
+          if (!prev[view.roomId]) return prev;
+          return { ...prev, [view.roomId]: 0 };
+        });
+        setNotifications((prev) => {
+          let changed = false;
+          const next = prev.map((item) => {
+            if (!item.read && item.kind === 'chat_room' && item.roomId === view.roomId) {
+              changed = true;
+              return { ...item, read: true };
+            }
+            return item;
+          });
+          if (changed && user) {
+            saveStoredNotifications(user.uid, next);
+            return next;
+          }
+          return prev;
+        });
+      } else if (view.tab === 'direct' && view.threadId) {
+        const activeTid = view.threadId;
+        setUnreadDirectCounts((prev) => {
+          if (!prev[activeTid]) return prev;
+          const next = { ...prev };
+          delete next[activeTid];
+          return next;
+        });
+        setNotifications((prev) => {
+          let changed = false;
+          const next = prev.map((item) => {
+            if (!item.read && item.kind === 'direct_message' && item.threadId === activeTid) {
+              changed = true;
+              return { ...item, read: true };
+            }
+            return item;
+          });
+          if (changed && user) {
+            saveStoredNotifications(user.uid, next);
+            return next;
+          }
+          return prev;
+        });
+      }
+    },
+    [user]
+  );
+
+  const handleToggleBrowserNotif = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (browserNotifEnabled && browserNotifPermission === 'granted') {
+      setBrowserNotifEnabled(false);
+      try {
+        window.localStorage.setItem('ungfind_browser_notif', 'false');
+      } catch {}
+      return;
+    }
+    const perm = await window.Notification.requestPermission();
+    setBrowserNotifPermission(perm);
+    const enabled = perm === 'granted';
+    setBrowserNotifEnabled(enabled);
+    try {
+      window.localStorage.setItem('ungfind_browser_notif', String(enabled));
+    } catch {}
+  };
+
+  const handleToggleNotifSound = () => {
+    setNotifSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('ungfind_notif_sound', String(next));
+      } catch {}
+      if (next) {
+        playNotificationChime();
+      }
+      return next;
+    });
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    setNotifications((prev) => {
+      const next = prev.map((item) => ({ ...item, read: true }));
+      if (user) saveStoredNotifications(user.uid, next);
+      return next;
+    });
+    setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
+    setUnreadDirectCounts({});
+  };
+
+  const handleClearNotifications = () => {
+    setNotifications([]);
+    if (user) saveStoredNotifications(user.uid, []);
+    setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
+    setUnreadDirectCounts({});
+  };
+
+  const handleNotificationClick = (item: AppNotificationItem) => {
+    setActiveToast(null);
+    setNotifications((prev) => {
+      const next = prev.map((n) => (n.id === item.id ? { ...n, read: true } : n));
+      if (user) saveStoredNotifications(user.uid, next);
+      return next;
+    });
+
+    if (item.kind === 'chat_room') {
+      const targetRoom = item.roomId || 'umum';
+      setChatInitialTab('rooms');
+      setChatInitialRoom(targetRoom);
+      setChatInitialThreadId(null);
+      setUnreadRoomCounts((prev) => ({ ...prev, [targetRoom]: 0 }));
+      setRoute('chat-room');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (item.kind === 'direct_message') {
+      const targetThread = item.threadId || null;
+      setChatInitialTab('direct');
+      setChatInitialThreadId(targetThread);
+      if (targetThread) {
+        setUnreadDirectCounts((prev) => {
+          const next = { ...prev };
+          delete next[targetThread];
+          return next;
+        });
+      }
+      setRoute('chat-room');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (item.kind === 'new_lost_item' && item.reportId) {
+      setSelectedDemoReport(null);
+      setSelectedReportId(item.reportId);
+      setRoute('report-details');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   const loadLiveUserData = useCallback(async (profile: UserProfile) => {
     setDataLoading(true);
     setDataError(null);
     try {
-      const [pubReports, userReports, userClaims] = await Promise.all([
+      const [pubReports, userReports, userClaims, activeAnns, restriction] = await Promise.all([
         fetchPublicReports(),
         fetchMyReports(profile.uid),
         fetchMyClaims(profile.uid),
+        fetchActiveAnnouncements().catch(() => [] as CampusAnnouncementItem[]),
+        fetchMyActiveRestriction(profile.uid).catch(() => null),
       ]);
 
       const byId = new Map<string, ReportItem>();
@@ -131,6 +562,8 @@ function AppContent() {
       setReports(Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs));
       setMyReports(userReports);
       setClaims(userClaims);
+      setAnnouncements(activeAnns);
+      setActiveRestriction(restriction);
 
       if (profile.role === 'admin') {
         const [allReps, allClms, logs] = await Promise.all([
@@ -335,9 +768,16 @@ function AppContent() {
     setAdminReports([]);
     setAdminClaims([]);
     setAdminAuditLogs([]);
+    setAnnouncements([]);
+    setActiveRestriction(null);
     setSelectedDemoReport(null);
     setAuthNotice(null);
     setDataError(null);
+    setNotifications([]);
+    setActiveToast(null);
+    setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
+    setUnreadDirectCounts({});
+    seenEventIdsRef.current.clear();
     setRoute('sign-in');
   };
 
@@ -368,8 +808,18 @@ function AppContent() {
       setSelectedDemoReport(null);
     }
     if (nextRoute === 'chat-room') {
-      setChatInitialTab('rooms');
-      setChatInitialThreadId(null);
+      const roomUnreadSum =
+        (unreadRoomCounts.umum || 0) +
+        (unreadRoomCounts['barang-hilang'] || 0) +
+        (unreadRoomCounts['barang-temuan'] || 0);
+      const dmEntries = Object.entries(unreadDirectCounts).filter(([, c]) => c > 0);
+      if (roomUnreadSum === 0 && dmEntries.length > 0) {
+        setChatInitialTab('direct');
+        setChatInitialThreadId(dmEntries[0][0]);
+      } else {
+        setChatInitialTab('rooms');
+        setChatInitialThreadId(null);
+      }
     }
     setRoute(nextRoute);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -524,13 +974,22 @@ function AppContent() {
     reportId: string,
     nextStatus: ClaimStatus,
     adminNote?: string,
-    handoverDate?: string
+    handoverDate?: string,
+    pickupCodeVerified?: boolean
   ) => {
     if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
     if (!user || user.role !== 'admin') {
       throw new Error('Akses ditolak: diperlukan peran administrator.');
     }
-    await moderateClaimAdmin(claimId, reportId, nextStatus, adminNote, handoverDate, user);
+    const result = await moderateClaimAdmin(
+      claimId,
+      reportId,
+      nextStatus,
+      adminNote,
+      handoverDate,
+      user,
+      pickupCodeVerified
+    );
     const now = Date.now();
 
     const claimUpdater = (list: ClaimItem[]) =>
@@ -541,6 +1000,9 @@ function AppContent() {
               status: nextStatus,
               adminNote: adminNote ?? c.adminNote,
               handoverDate: handoverDate ?? c.handoverDate,
+              pickupCode: result.pickupCode ?? c.pickupCode,
+              pickupCodeVerifiedAtMs:
+                result.pickupCodeVerifiedAtMs ?? c.pickupCodeVerifiedAtMs,
               reviewedByEmail: user.email,
               reviewedAtMs: now,
               handoverRecordedByEmail:
@@ -611,6 +1073,30 @@ function AppContent() {
     fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
   };
 
+  const handleAutoCloseStaleReports = async (daysThreshold: number): Promise<number> => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user || user.role !== 'admin') {
+      throw new Error('Akses ditolak: diperlukan peran administrator.');
+    }
+    const closedCount = await autoCloseStaleReportsAdmin(daysThreshold);
+    const [pubReps, userReps, allReps, logs] = await Promise.all([
+      fetchPublicReports(),
+      fetchMyReports(user.uid),
+      fetchAllReportsAdmin(),
+      fetchAdminAuditLogsAdmin().catch(() => [] as AdminAuditLogItem[]),
+    ]);
+    const byId = new Map<string, ReportItem>();
+    for (const r of pubReps) byId.set(r.id, r);
+    for (const r of userReps) {
+      if (!byId.has(r.id)) byId.set(r.id, r);
+    }
+    setReports(Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs));
+    setMyReports(userReps);
+    setAdminReports(allReps);
+    setAdminAuditLogs(logs);
+    return closedCount;
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-light-surface flex items-center justify-center p-6">
@@ -666,13 +1152,34 @@ function AppContent() {
     activeReports[0] ||
     null;
 
+  const totalUnreadChat =
+    (unreadRoomCounts.umum || 0) +
+    (unreadRoomCounts['barang-hilang'] || 0) +
+    (unreadRoomCounts['barang-temuan'] || 0) +
+    Object.values(unreadDirectCounts).reduce((sum, count) => sum + count, 0);
+
   return (
     <AppShell
       currentRoute={route}
       user={activeUser}
       authNotice={isPreviewActive ? null : authNotice}
       dataError={isPreviewActive ? null : dataError}
+      activeRestriction={isPreviewActive ? null : activeRestriction}
       previewMode={isPreviewActive}
+      totalUnreadChat={isPreviewActive ? 0 : totalUnreadChat}
+      notifications={isPreviewActive ? [] : notifications}
+      activeToast={isPreviewActive ? null : activeToast}
+      bellPulse={isPreviewActive ? false : bellPulse}
+      browserNotifSupported={browserNotifPermission !== 'unsupported'}
+      browserNotifPermission={browserNotifPermission}
+      browserNotifEnabled={browserNotifEnabled}
+      notifSoundEnabled={notifSoundEnabled}
+      onToggleBrowserNotif={handleToggleBrowserNotif}
+      onToggleNotifSound={handleToggleNotifSound}
+      onNotificationClick={handleNotificationClick}
+      onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+      onClearNotifications={handleClearNotifications}
+      onDismissToast={() => setActiveToast(null)}
       onDismissNotice={() => setAuthNotice(null)}
       onDismissError={() => setDataError(null)}
       onChangeAffiliation={handleChangeAffiliation}
@@ -683,6 +1190,8 @@ function AppContent() {
         <HomeDashboard
           user={activeUser}
           reports={activeReports}
+          myReports={isPreviewActive ? [] : myReports}
+          announcements={isPreviewActive ? [] : announcements}
           loading={isPreviewActive ? false : dataLoading}
           previewMode={isPreviewActive}
           onNavigate={handleNavigate}
@@ -706,10 +1215,12 @@ function AppContent() {
         selectedReport ? (
           <ReportDetails
             report={selectedReport}
+            allReports={allKnownReports}
             user={activeUser}
             previewMode={isPreviewActive}
             loadPrivateDetails={handleLoadPrivateDetails}
             onNavigate={handleNavigate}
+            onOpenReport={handleOpenReport}
             onStartClaim={(rep) => {
               if (isPreviewActive) return;
               setSelectedReportId(rep.id);
@@ -767,6 +1278,7 @@ function AppContent() {
       {route === 'my-reports' && (
         <MyReports
           reports={isPreviewActive ? [] : myReports}
+          allReports={allKnownReports}
           loading={isPreviewActive ? false : dataLoading}
           error={isPreviewActive ? null : dataError}
           previewMode={isPreviewActive}
@@ -795,7 +1307,11 @@ function AppContent() {
           user={activeUser}
           previewMode={isPreviewActive}
           initialTab={chatInitialTab}
+          initialRoom={chatInitialRoom}
           initialThreadId={chatInitialThreadId}
+          unreadRoomCounts={isPreviewActive ? EMPTY_ROOM_UNREAD : unreadRoomCounts}
+          unreadDirectCounts={isPreviewActive ? {} : unreadDirectCounts}
+          onActiveViewChange={isPreviewActive ? undefined : handleChatViewChange}
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
         />
@@ -813,6 +1329,12 @@ function AppContent() {
           onModerateClaim={handleModerateClaimAdmin}
           onDeleteReport={handleDeleteReportAdmin}
           onDeleteClaim={handleDeleteClaimAdmin}
+          onAutoCloseStaleReports={handleAutoCloseStaleReports}
+          onAnnouncementsChanged={() => {
+            fetchActiveAnnouncements()
+              .then(setAnnouncements)
+              .catch(() => {});
+          }}
         />
       )}
     </AppShell>

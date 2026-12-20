@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { formatReadableError } from '../supabase';
+import {
+  formatReadableError,
+  isStorageConfigured,
+  uploadChatPhoto,
+} from '../supabase';
 import {
   AFFILIATION_OPTIONS,
   AppRoute,
@@ -18,12 +22,16 @@ import {
   PREVIEW_DISABLED_REASON,
 } from '../data/previewConfig';
 import {
+  ReplyQuoteInput,
+  TypingChannelHandle,
+  createTypingChannel,
   deleteChatMessage,
   deleteDirectMessage,
   fetchChatMessages,
   fetchDirectMessages,
   fetchMyDirectThreads,
   isChatSchemaMissingError,
+  markDirectMessagesRead,
   sendChatMessage,
   sendDirectMessage,
   subscribeChatRoom,
@@ -36,7 +44,15 @@ interface ChatRoomPageProps {
   user: UserProfile;
   previewMode?: boolean;
   initialTab?: 'rooms' | 'direct';
+  initialRoom?: ChatRoomId;
   initialThreadId?: string | null;
+  unreadRoomCounts?: Record<ChatRoomId, number>;
+  unreadDirectCounts?: Record<string, number>;
+  onActiveViewChange?: (view: {
+    tab: 'rooms' | 'direct';
+    roomId: ChatRoomId;
+    threadId: string | null;
+  }) => void;
   onNavigate: (route: AppRoute) => void;
   onOpenReport: (reportId: string) => void;
 }
@@ -71,12 +87,16 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
   user,
   previewMode = false,
   initialTab = 'rooms',
+  initialRoom = 'umum',
   initialThreadId = null,
+  unreadRoomCounts = { umum: 0, 'barang-hilang': 0, 'barang-temuan': 0 },
+  unreadDirectCounts = {},
+  onActiveViewChange,
   onNavigate,
   onOpenReport,
 }) => {
   const [activeTab, setActiveTab] = useState<'rooms' | 'direct'>(initialTab);
-  const [activeRoom, setActiveRoom] = useState<ChatRoomId>('umum');
+  const [activeRoom, setActiveRoom] = useState<ChatRoomId>(initialRoom);
 
   // Community Room Chat state
   const [roomMessages, setRoomMessages] = useState<ChatMessageItem[]>([]);
@@ -85,7 +105,17 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
   const [sendingRoom, setSendingRoom] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [schemaMissing, setSchemaMissing] = useState(false);
+  const [hasNewRoomBubble, setHasNewRoomBubble] = useState(false);
+  const [roomReplyTo, setRoomReplyTo] = useState<ReplyQuoteInput | null>(null);
+  const [roomPendingFile, setRoomPendingFile] = useState<File | null>(null);
+  const [roomPendingPreview, setRoomPendingPreview] = useState<string | null>(null);
+  const [roomTypers, setRoomTypers] = useState<{ uid: string; name: string }[]>([]);
+  const roomScrollRef = useRef<HTMLDivElement>(null);
+  const roomNearBottomRef = useRef(true);
   const roomBottomRef = useRef<HTMLDivElement>(null);
+  const roomFileInputRef = useRef<HTMLInputElement>(null);
+  const roomTypingRef = useRef<TypingChannelHandle | null>(null);
+  const roomTypingTimeoutRef = useRef<number | null>(null);
 
   // Direct Chat state
   const [threads, setThreads] = useState<DirectThreadItem[]>([]);
@@ -96,11 +126,35 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
   const [directDraft, setDirectDraft] = useState('');
   const [sendingDirect, setSendingDirect] = useState(false);
   const [directError, setDirectError] = useState<string | null>(null);
+  const [hasNewDirectBubble, setHasNewDirectBubble] = useState(false);
+  const [directReplyTo, setDirectReplyTo] = useState<ReplyQuoteInput | null>(null);
+  const [directPendingFile, setDirectPendingFile] = useState<File | null>(null);
+  const [directPendingPreview, setDirectPendingPreview] = useState<string | null>(null);
+  const [directTypers, setDirectTypers] = useState<{ uid: string; name: string }[]>([]);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const directScrollRef = useRef<HTMLDivElement>(null);
+  const directNearBottomRef = useRef(true);
   const directBottomRef = useRef<HTMLDivElement>(null);
+  const directFileInputRef = useRef<HTMLInputElement>(null);
+  const directTypingRef = useRef<TypingChannelHandle | null>(null);
+  const directTypingTimeoutRef = useRef<number | null>(null);
+
+  const totalRoomUnread =
+    (unreadRoomCounts.umum || 0) +
+    (unreadRoomCounts['barang-hilang'] || 0) +
+    (unreadRoomCounts['barang-temuan'] || 0);
+  const totalDirectUnread = Object.values(unreadDirectCounts).reduce(
+    (sum, count) => sum + count,
+    0
+  );
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    setActiveRoom(initialRoom);
+  }, [initialRoom]);
 
   useEffect(() => {
     if (initialThreadId) {
@@ -108,6 +162,14 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       setActiveTab('direct');
     }
   }, [initialThreadId]);
+
+  useEffect(() => {
+    onActiveViewChange?.({
+      tab: activeTab,
+      roomId: activeRoom,
+      threadId: activeTab === 'direct' ? selectedThreadId : null,
+    });
+  }, [activeTab, activeRoom, selectedThreadId, onActiveViewChange]);
 
   // Load & subscribe Community Room Chat
   useEffect(() => {
@@ -148,6 +210,9 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       (incoming) => {
         setRoomMessages((prev) => {
           if (prev.some((item) => item.id === incoming.id)) return prev;
+          if (!roomNearBottomRef.current && incoming.senderId !== user.uid) {
+            setHasNewRoomBubble(true);
+          }
           return [...prev, incoming];
         });
       },
@@ -156,14 +221,34 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       }
     );
 
+    const typingHandle = createTypingChannel(
+      `room-${activeRoom}`,
+      user.uid,
+      user.displayName,
+      setRoomTypers
+    );
+    roomTypingRef.current = typingHandle;
+
     return () => {
       cancelled = true;
       unsubscribe();
+      typingHandle.cleanup();
+      roomTypingRef.current = null;
+      setRoomTypers([]);
+      if (roomTypingTimeoutRef.current) window.clearTimeout(roomTypingTimeoutRef.current);
     };
-  }, [activeTab, activeRoom, previewMode]);
+  }, [activeTab, activeRoom, previewMode, user.uid, user.displayName]);
 
   useEffect(() => {
-    roomBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    setHasNewRoomBubble(false);
+    setRoomReplyTo(null);
+    roomNearBottomRef.current = true;
+  }, [activeRoom, activeTab]);
+
+  useEffect(() => {
+    if (roomNearBottomRef.current) {
+      roomBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [roomMessages.length]);
 
   // Load & subscribe Direct Threads
@@ -232,6 +317,9 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       .then((list) => {
         if (cancelled) return;
         setDirectMessages(list);
+        if (list.some((m) => m.senderId !== user.uid && !m.readAtMs)) {
+          void markDirectMessagesRead(selectedThreadId, user.uid);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -250,35 +338,127 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       (incoming) => {
         setDirectMessages((prev) => {
           if (prev.some((m) => m.id === incoming.id)) return prev;
+          if (!directNearBottomRef.current && incoming.senderId !== user.uid) {
+            setHasNewDirectBubble(true);
+          }
           return [...prev, incoming];
         });
+        if (incoming.senderId !== user.uid) {
+          void markDirectMessagesRead(selectedThreadId, user.uid);
+        }
       },
       (deletedId) => {
         setDirectMessages((prev) => prev.filter((m) => m.id !== deletedId));
+      },
+      (updated) => {
+        setDirectMessages((prev) =>
+          prev.map((m) =>
+            m.id === updated.id
+              ? { ...m, readAtMs: updated.readAtMs ?? m.readAtMs }
+              : m
+          )
+        );
       }
     );
+
+    const typingHandle = createTypingChannel(
+      `dm-${selectedThreadId}`,
+      user.uid,
+      user.displayName,
+      setDirectTypers
+    );
+    directTypingRef.current = typingHandle;
 
     return () => {
       cancelled = true;
       unsubscribe();
+      typingHandle.cleanup();
+      directTypingRef.current = null;
+      setDirectTypers([]);
+      if (directTypingTimeoutRef.current) window.clearTimeout(directTypingTimeoutRef.current);
     };
-  }, [activeTab, selectedThreadId, previewMode]);
+  }, [activeTab, selectedThreadId, previewMode, user.uid, user.displayName]);
 
   useEffect(() => {
-    directBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    setHasNewDirectBubble(false);
+    setDirectReplyTo(null);
+    directNearBottomRef.current = true;
+  }, [selectedThreadId, activeTab]);
+
+  useEffect(() => {
+    if (directNearBottomRef.current) {
+      directBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [directMessages.length]);
+
+  useEffect(() => {
+    return () => {
+      if (roomPendingPreview) URL.revokeObjectURL(roomPendingPreview);
+    };
+  }, [roomPendingPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (directPendingPreview) URL.revokeObjectURL(directPendingPreview);
+    };
+  }, [directPendingPreview]);
+
+  const clearRoomFile = () => {
+    if (roomPendingPreview) URL.revokeObjectURL(roomPendingPreview);
+    setRoomPendingFile(null);
+    setRoomPendingPreview(null);
+    if (roomFileInputRef.current) roomFileInputRef.current.value = '';
+  };
+
+  const clearDirectFile = () => {
+    if (directPendingPreview) URL.revokeObjectURL(directPendingPreview);
+    setDirectPendingFile(null);
+    setDirectPendingPreview(null);
+    if (directFileInputRef.current) directFileInputRef.current.value = '';
+  };
+
+  const handleRoomDraftChange = (val: string) => {
+    setRoomDraft(val);
+    if (previewMode || !roomTypingRef.current) return;
+    roomTypingRef.current.notifyTyping(Boolean(val.trim()));
+    if (roomTypingTimeoutRef.current) window.clearTimeout(roomTypingTimeoutRef.current);
+    roomTypingTimeoutRef.current = window.setTimeout(() => {
+      roomTypingRef.current?.notifyTyping(false);
+    }, 2200);
+  };
+
+  const handleDirectDraftChange = (val: string) => {
+    setDirectDraft(val);
+    if (previewMode || !directTypingRef.current) return;
+    directTypingRef.current.notifyTyping(Boolean(val.trim()));
+    if (directTypingTimeoutRef.current) window.clearTimeout(directTypingTimeoutRef.current);
+    directTypingTimeoutRef.current = window.setTimeout(() => {
+      directTypingRef.current?.notifyTyping(false);
+    }, 2200);
+  };
 
   const handleSendRoomMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (previewMode || sendingRoom || !roomDraft.trim()) return;
+    if (previewMode || sendingRoom || (!roomDraft.trim() && !roomPendingFile)) return;
     setSendingRoom(true);
     setRoomError(null);
+    roomTypingRef.current?.notifyTyping(false);
     try {
-      const created = await sendChatMessage(activeRoom, roomDraft, user);
+      let uploaded: { path: string; signedUrl?: string } | undefined;
+      if (roomPendingFile) {
+        uploaded = await uploadChatPhoto(roomPendingFile, user.uid, activeRoom);
+      }
+      const created = await sendChatMessage(activeRoom, roomDraft, user, {
+        imagePath: uploaded?.path,
+        imageUrl: uploaded?.signedUrl,
+        replyTo: roomReplyTo,
+      });
       setRoomMessages((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created]
       );
       setRoomDraft('');
+      setRoomReplyTo(null);
+      clearRoomFile();
     } catch (err) {
       if (isChatSchemaMissingError(err)) {
         setSchemaMissing(true);
@@ -303,15 +483,33 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
 
   const handleSendDirectMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (previewMode || sendingDirect || !selectedThreadId || !directDraft.trim()) return;
+    if (
+      previewMode ||
+      sendingDirect ||
+      !selectedThreadId ||
+      (!directDraft.trim() && !directPendingFile)
+    ) {
+      return;
+    }
     setSendingDirect(true);
     setDirectError(null);
+    directTypingRef.current?.notifyTyping(false);
     try {
-      const created = await sendDirectMessage(selectedThreadId, directDraft, user);
+      let uploaded: { path: string; signedUrl?: string } | undefined;
+      if (directPendingFile) {
+        uploaded = await uploadChatPhoto(directPendingFile, user.uid, selectedThreadId);
+      }
+      const created = await sendDirectMessage(selectedThreadId, directDraft, user, {
+        imagePath: uploaded?.path,
+        imageUrl: uploaded?.signedUrl,
+        replyTo: directReplyTo,
+      });
       setDirectMessages((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created]
       );
       setDirectDraft('');
+      setDirectReplyTo(null);
+      clearDirectFile();
       setThreads((prev) =>
         prev
           .map((t) =>
@@ -397,6 +595,11 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
             forum
           </span>
           <span>Room Chat Kampus</span>
+          {totalRoomUnread > 0 && (
+            <span className="animate-badge-pop animate-bubble-pulse inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold leading-none tabular-nums">
+              {totalRoomUnread > 99 ? '99+' : totalRoomUnread}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -413,6 +616,11 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
             chat
           </span>
           <span>Chat Pemilik / Pelapor ({threads.length})</span>
+          {totalDirectUnread > 0 && (
+            <span className="animate-badge-pop animate-bubble-pulse inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold leading-none tabular-nums">
+              {totalDirectUnread > 99 ? '99+' : totalDirectUnread}
+            </span>
+          )}
         </button>
       </div>
 
@@ -453,6 +661,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
             </div>
             {CHAT_ROOMS.map((room) => {
               const isSelected = activeRoom === room.id;
+              const unreadCount = unreadRoomCounts[room.id] || 0;
               return (
                 <button
                   key={room.id}
@@ -466,7 +675,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                   }`}
                 >
                   <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                    className={`relative w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                       isSelected
                         ? 'bg-light-primary text-light-on-primary'
                         : 'bg-light-surface-container text-light-on-surface-variant'
@@ -475,9 +684,22 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       {room.icon}
                     </span>
+                    {unreadCount > 0 && !isSelected && (
+                      <span className="animate-badge-pop absolute -top-1 -right-1 w-3 h-3 rounded-full bg-light-error ring-2 ring-light-surface-container-lowest" />
+                    )}
                   </div>
-                  <div className="min-w-0 flex flex-col gap-0.5">
-                    <span className="font-body text-label-md truncate">{room.label}</span>
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-body text-label-md truncate">{room.label}</span>
+                      {unreadCount > 0 && (
+                        <span
+                          aria-label={`${unreadCount} pesan belum dibaca di ${room.label}`}
+                          className="animate-badge-pop animate-bubble-pulse inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold leading-none tabular-nums shrink-0"
+                        >
+                          {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
+                      )}
+                    </div>
                     <span className="font-body text-body-sm text-light-on-surface-variant line-clamp-2">
                       {room.description}
                     </span>
@@ -507,69 +729,158 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
               {previewMode && <DemoTag />}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3 bg-light-surface/40">
-              {loadingRoom ? (
-                <div className="flex-1 flex items-center justify-center text-light-on-surface-variant font-body text-body-sm">
-                  Memuat pesan...
-                </div>
-              ) : roomMessages.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center py-10 px-4">
-                  <span
-                    className="material-symbols-outlined text-[32px] text-light-on-surface-variant/70"
-                    aria-hidden="true"
-                  >
-                    chat_bubble_outline
-                  </span>
-                  <h3 className="font-headline text-headline-sm text-light-on-surface">
-                    Belum ada pesan di ruangan ini
-                  </h3>
-                  <p className="font-body text-body-sm text-light-on-surface-variant max-w-sm">
-                    Mulai percakapan untuk berbagi informasi barang hilang atau ditemukan dengan mahasiswa lainnya.
-                  </p>
-                </div>
-              ) : (
-                roomMessages.map((msg) => {
-                  const isMine = msg.senderId === user.uid;
-                  const canDelete = !previewMode && (isMine || user.role === 'admin');
-                  return (
-                    <article
-                      key={msg.id}
-                      className={`animate-msg-pop flex flex-col gap-1 max-w-[85%] sm:max-w-[75%] ${
-                        isMine ? 'self-end items-end' : 'self-start items-start'
-                      }`}
+            <div className="relative flex-1 flex flex-col min-h-0">
+              <div
+                ref={roomScrollRef}
+                onScroll={() => {
+                  const el = roomScrollRef.current;
+                  if (!el) return;
+                  const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                  roomNearBottomRef.current = near;
+                  if (near) setHasNewRoomBubble(false);
+                }}
+                className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3 bg-light-surface/40"
+              >
+                {loadingRoom ? (
+                  <div className="flex-1 flex items-center justify-center text-light-on-surface-variant font-body text-body-sm">
+                    Memuat pesan...
+                  </div>
+                ) : roomMessages.length === 0 ? (
+                  <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center py-10 px-4">
+                    <span
+                      className="material-symbols-outlined text-[32px] text-light-on-surface-variant/70"
+                      aria-hidden="true"
                     >
-                      <div className="flex items-center gap-2 px-1">
-                        <span className="font-body text-label-sm text-light-on-surface">
-                          {isMine ? 'Anda' : msg.senderName}
-                        </span>
-                        <span className="font-body text-[11px] text-light-on-surface-variant">
-                          {getAffiliationLabel(msg.senderAffiliation)} · {formatChatTime(msg.createdAtMs)}
-                        </span>
-                      </div>
-                      <div
-                        className={`rounded-2xl px-4 py-2.5 font-body text-body-sm whitespace-pre-wrap break-words shadow-sm ${
-                          isMine
-                            ? 'bg-light-primary text-light-on-primary rounded-br-sm'
-                            : 'bg-light-surface-container-lowest border border-light-outline-variant/60 text-light-on-surface rounded-bl-sm'
+                      chat_bubble_outline
+                    </span>
+                    <h3 className="font-headline text-headline-sm text-light-on-surface">
+                      Belum ada pesan di ruangan ini
+                    </h3>
+                    <p className="font-body text-body-sm text-light-on-surface-variant max-w-sm">
+                      Mulai percakapan untuk berbagi informasi barang hilang atau ditemukan dengan mahasiswa lainnya.
+                    </p>
+                  </div>
+                ) : (
+                  roomMessages.map((msg) => {
+                    const isMine = msg.senderId === user.uid;
+                    const canDelete = !previewMode && (isMine || user.role === 'admin');
+                    return (
+                      <article
+                        key={msg.id}
+                        className={`animate-msg-pop flex flex-col gap-1 max-w-[85%] sm:max-w-[75%] ${
+                          isMine ? 'self-end items-end' : 'self-start items-start'
                         }`}
                       >
-                        {msg.body}
-                      </div>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRoomMessage(msg.id)}
-                          className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error px-1"
+                        <div className="flex items-center gap-2 px-1">
+                          <span className="font-body text-label-sm text-light-on-surface">
+                            {isMine ? 'Anda' : msg.senderName}
+                          </span>
+                          <span className="font-body text-[11px] text-light-on-surface-variant">
+                            {getAffiliationLabel(msg.senderAffiliation)} · {formatChatTime(msg.createdAtMs)}
+                          </span>
+                        </div>
+                        <div
+                          className={`rounded-2xl px-4 py-2.5 font-body text-body-sm whitespace-pre-wrap break-words shadow-sm flex flex-col gap-2 ${
+                            isMine
+                              ? 'bg-light-primary text-light-on-primary rounded-br-sm'
+                              : 'bg-light-surface-container-lowest border border-light-outline-variant/60 text-light-on-surface rounded-bl-sm'
+                          }`}
                         >
-                          Hapus
-                        </button>
-                      )}
-                    </article>
-                  );
-                })
+                          {msg.replyToPreview && (
+                            <div
+                              className={`rounded-lg px-2.5 py-1.5 border-l-2 text-[12px] ${
+                                isMine
+                                  ? 'bg-white/15 border-white/70 text-light-on-primary/90'
+                                  : 'bg-light-surface-container-low border-light-primary/60 text-light-on-surface-variant'
+                              }`}
+                            >
+                              <div className="font-semibold text-[11px]">
+                                {msg.replyToSender || 'Balasan'}
+                              </div>
+                              <div className="line-clamp-2">{msg.replyToPreview}</div>
+                            </div>
+                          )}
+                          {msg.imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setLightboxUrl(msg.imageUrl || null)}
+                              className="overflow-hidden rounded-lg border border-black/10 block max-w-[260px]"
+                            >
+                              <img
+                                src={msg.imageUrl}
+                                alt="Lampiran foto chat"
+                                className="max-h-60 w-auto object-cover hover:opacity-95 transition-opacity"
+                              />
+                            </button>
+                          )}
+                          {!(msg.imageUrl && msg.body === '📷 Foto') && <span>{msg.body}</span>}
+                        </div>
+                        <div className="flex items-center gap-3 px-1">
+                          {!previewMode && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRoomReplyTo({
+                                  id: msg.id,
+                                  senderName: isMine ? user.displayName : msg.senderName,
+                                  preview: msg.body.slice(0, 120),
+                                })
+                              }
+                              className="inline-flex items-center gap-0.5 font-body text-[12px] text-light-on-surface-variant hover:text-light-primary"
+                            >
+                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                reply
+                              </span>
+                              <span>Balas</span>
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRoomMessage(msg.id)}
+                              className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+                <div ref={roomBottomRef} />
+              </div>
+
+              {hasNewRoomBubble && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    roomNearBottomRef.current = true;
+                    setHasNewRoomBubble(false);
+                    roomBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                  }}
+                  className="animate-badge-pop absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-light-primary text-light-on-primary font-body text-label-sm shadow-lg"
+                >
+                  <span>Pesan baru</span>
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    arrow_downward
+                  </span>
+                </button>
               )}
-              <div ref={roomBottomRef} />
             </div>
+
+            {roomTypers.length > 0 && (
+              <div className="px-4 py-1.5 text-[12px] text-light-primary bg-sky-tint/20 border-t border-light-outline-variant/30 font-body flex items-center gap-2">
+                <span className="inline-flex gap-0.5" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-bounce [animation-delay:120ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-bounce [animation-delay:240ms]" />
+                </span>
+                <span>
+                  {roomTypers.map((t) => t.name).join(', ')} sedang mengetik...
+                </span>
+              </div>
+            )}
 
             {roomError && (
               <div
@@ -584,13 +895,87 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
               onSubmit={handleSendRoomMessage}
               className="p-3 sm:p-4 border-t border-light-outline-variant/50 bg-light-surface-container-lowest flex flex-col gap-2"
             >
+              {roomReplyTo && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-sky-tint/30 border border-light-primary/30 text-[12px]">
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-light-primary">
+                      Membalas {roomReplyTo.senderName}:
+                    </span>{' '}
+                    <span className="text-light-on-surface-variant truncate">
+                      {roomReplyTo.preview}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRoomReplyTo(null)}
+                    aria-label="Batalkan balasan"
+                    className="p-0.5 rounded hover:bg-black/5 text-light-on-surface-variant"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {roomPendingPreview && (
+                <div className="flex items-center gap-3 px-3 py-2 rounded-lg bg-light-surface-container-low border border-light-outline-variant/60">
+                  <img
+                    src={roomPendingPreview}
+                    alt="Pratinjau foto"
+                    className="w-12 h-12 rounded-md object-cover shrink-0"
+                  />
+                  <span className="font-body text-[12px] text-light-on-surface-variant truncate flex-1">
+                    {roomPendingFile?.name || 'Foto siap dikirim'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearRoomFile}
+                    className="font-body text-[12px] text-light-error hover:underline shrink-0"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-end gap-2">
+                <input
+                  ref={roomFileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (roomPendingPreview) URL.revokeObjectURL(roomPendingPreview);
+                    setRoomPendingFile(file);
+                    setRoomPendingPreview(URL.createObjectURL(file));
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={previewMode || sendingRoom || schemaMissing || !isStorageConfigured}
+                  title={
+                    previewMode
+                      ? PREVIEW_DISABLED_REASON
+                      : !isStorageConfigured
+                      ? 'Supabase Storage belum diaktifkan.'
+                      : 'Lampirkan foto (maks 5 MB, dikompresi otomatis)'
+                  }
+                  onClick={() => roomFileInputRef.current?.click()}
+                  aria-label="Lampirkan foto"
+                  className="w-11 h-11 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest text-light-primary hover:bg-light-surface-container-low flex items-center justify-center shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    add_photo_alternate
+                  </span>
+                </button>
                 <textarea
                   rows={2}
                   maxLength={BLUEPRINT_LIMITS.MAX_CHAT_MESSAGE_LENGTH}
                   value={roomDraft}
                   disabled={previewMode || sendingRoom || schemaMissing}
-                  onChange={(e) => setRoomDraft(e.target.value)}
+                  onChange={(e) => handleRoomDraftChange(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
@@ -607,7 +992,12 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                 />
                 <button
                   type="submit"
-                  disabled={previewMode || sendingRoom || schemaMissing || !roomDraft.trim()}
+                  disabled={
+                    previewMode ||
+                    sendingRoom ||
+                    schemaMissing ||
+                    (!roomDraft.trim() && !roomPendingFile)
+                  }
                   title={previewMode ? PREVIEW_DISABLED_REASON : 'Kirim pesan'}
                   className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[44px] rounded-lg bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container shadow-sm disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                 >
@@ -663,6 +1053,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
               threads.map((thread) => {
                 const isSelected = selectedThreadId === thread.id;
                 const amReporter = thread.reporterId === user.uid;
+                const unreadCount = unreadDirectCounts[thread.id] || 0;
                 return (
                   <button
                     key={thread.id}
@@ -678,9 +1069,19 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                       <span className="font-body text-label-md text-light-on-surface truncate">
                         {thread.reportTitle}
                       </span>
-                      <span className="font-mono text-[11px] text-light-on-surface-variant shrink-0">
-                        {formatChatTime(thread.lastMessageAtMs)}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-[11px] text-light-on-surface-variant">
+                          {formatChatTime(thread.lastMessageAtMs)}
+                        </span>
+                        {unreadCount > 0 && (
+                          <span
+                            aria-label={`${unreadCount} pesan belum dibaca`}
+                            className="animate-badge-pop animate-bubble-pulse inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-light-error text-light-on-error font-mono text-[10px] font-bold leading-none tabular-nums"
+                          >
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 text-[12px] text-light-primary">
                       <span className="font-mono">#{thread.caseCode}</span>
@@ -750,60 +1151,164 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3 bg-light-surface/40">
-                  {loadingDirectMsgs ? (
-                    <div className="flex-1 flex items-center justify-center text-light-on-surface-variant font-body text-body-sm">
-                      Memuat pesan...
-                    </div>
-                  ) : directMessages.length === 0 ? (
-                    <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center py-10">
-                      <p className="font-body text-body-sm text-light-on-surface-variant max-w-sm">
-                        Belum ada pesan. Sapa pemilik atau pelapor untuk menanyakan kondisi barang secara aman.
-                      </p>
-                    </div>
-                  ) : (
-                    directMessages.map((msg) => {
-                      const isMine = msg.senderId === user.uid;
-                      const canDelete = !previewMode && (isMine || user.role === 'admin');
-                      return (
-                        <article
-                          key={msg.id}
-                          className={`animate-msg-pop flex flex-col gap-1 max-w-[85%] sm:max-w-[75%] ${
-                            isMine ? 'self-end items-end' : 'self-start items-start'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 px-1">
-                            <span className="font-body text-label-sm text-light-on-surface">
-                              {isMine ? 'Anda' : msg.senderName}
-                            </span>
-                            <span className="font-body text-[11px] text-light-on-surface-variant">
-                              {formatChatTime(msg.createdAtMs)}
-                            </span>
-                          </div>
-                          <div
-                            className={`rounded-2xl px-4 py-2.5 font-body text-body-sm whitespace-pre-wrap break-words shadow-sm ${
-                              isMine
-                                ? 'bg-light-primary text-light-on-primary rounded-br-sm'
-                                : 'bg-light-surface-container-lowest border border-light-outline-variant/60 text-light-on-surface rounded-bl-sm'
+                <div className="relative flex-1 flex flex-col min-h-0">
+                  <div
+                    ref={directScrollRef}
+                    onScroll={() => {
+                      const el = directScrollRef.current;
+                      if (!el) return;
+                      const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                      directNearBottomRef.current = near;
+                      if (near) setHasNewDirectBubble(false);
+                    }}
+                    className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3 bg-light-surface/40"
+                  >
+                    {loadingDirectMsgs ? (
+                      <div className="flex-1 flex items-center justify-center text-light-on-surface-variant font-body text-body-sm">
+                        Memuat pesan...
+                      </div>
+                    ) : directMessages.length === 0 ? (
+                      <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center py-10">
+                        <p className="font-body text-body-sm text-light-on-surface-variant max-w-sm">
+                          Belum ada pesan. Sapa pemilik atau pelapor untuk menanyakan kondisi barang secara aman.
+                        </p>
+                      </div>
+                    ) : (
+                      directMessages.map((msg) => {
+                        const isMine = msg.senderId === user.uid;
+                        const canDelete = !previewMode && (isMine || user.role === 'admin');
+                        return (
+                          <article
+                            key={msg.id}
+                            className={`animate-msg-pop flex flex-col gap-1 max-w-[85%] sm:max-w-[75%] ${
+                              isMine ? 'self-end items-end' : 'self-start items-start'
                             }`}
                           >
-                            {msg.body}
-                          </div>
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDirectMessage(msg.id)}
-                              className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error px-1"
+                            <div className="flex items-center gap-2 px-1">
+                              <span className="font-body text-label-sm text-light-on-surface">
+                                {isMine ? 'Anda' : msg.senderName}
+                              </span>
+                              <span className="font-body text-[11px] text-light-on-surface-variant">
+                                {formatChatTime(msg.createdAtMs)}
+                              </span>
+                            </div>
+                            <div
+                              className={`rounded-2xl px-4 py-2.5 font-body text-body-sm whitespace-pre-wrap break-words shadow-sm flex flex-col gap-2 ${
+                                isMine
+                                  ? 'bg-light-primary text-light-on-primary rounded-br-sm'
+                                  : 'bg-light-surface-container-lowest border border-light-outline-variant/60 text-light-on-surface rounded-bl-sm'
+                              }`}
                             >
-                              Hapus
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })
+                              {msg.replyToPreview && (
+                                <div
+                                  className={`rounded-lg px-2.5 py-1.5 border-l-2 text-[12px] ${
+                                    isMine
+                                      ? 'bg-white/15 border-white/70 text-light-on-primary/90'
+                                      : 'bg-light-surface-container-low border-light-primary/60 text-light-on-surface-variant'
+                                  }`}
+                                >
+                                  <div className="font-semibold text-[11px]">
+                                    {msg.replyToSender || 'Balasan'}
+                                  </div>
+                                  <div className="line-clamp-2">{msg.replyToPreview}</div>
+                                </div>
+                              )}
+                              {msg.imageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxUrl(msg.imageUrl || null)}
+                                  className="overflow-hidden rounded-lg border border-black/10 block max-w-[260px]"
+                                >
+                                  <img
+                                    src={msg.imageUrl}
+                                    alt="Lampiran foto chat langsung"
+                                    className="max-h-60 w-auto object-cover hover:opacity-95 transition-opacity"
+                                  />
+                                </button>
+                              )}
+                              {!(msg.imageUrl && msg.body === '📷 Foto') && <span>{msg.body}</span>}
+                            </div>
+                            <div className="flex items-center gap-3 px-1">
+                              {isMine && !previewMode && (
+                                <span
+                                  title={msg.readAtMs ? 'Sudah dibaca' : 'Terkirim'}
+                                  className={`inline-flex items-center gap-0.5 font-body text-[11px] ${
+                                    msg.readAtMs
+                                      ? 'text-light-primary font-semibold'
+                                      : 'text-light-on-surface-variant'
+                                  }`}
+                                >
+                                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                    {msg.readAtMs ? 'done_all' : 'done'}
+                                  </span>
+                                  <span>{msg.readAtMs ? 'Dibaca' : 'Terkirim'}</span>
+                                </span>
+                              )}
+                              {!previewMode && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDirectReplyTo({
+                                      id: msg.id,
+                                      senderName: isMine ? user.displayName : msg.senderName,
+                                      preview: msg.body.slice(0, 120),
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-0.5 font-body text-[12px] text-light-on-surface-variant hover:text-light-primary"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                    reply
+                                  </span>
+                                  <span>Balas</span>
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteDirectMessage(msg.id)}
+                                  className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error"
+                                >
+                                  Hapus
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })
+                    )}
+                    <div ref={directBottomRef} />
+                  </div>
+
+                  {hasNewDirectBubble && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        directNearBottomRef.current = true;
+                        setHasNewDirectBubble(false);
+                        directBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                      }}
+                      className="animate-badge-pop absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-light-primary text-light-on-primary font-body text-label-sm shadow-lg"
+                    >
+                      <span>Pesan baru</span>
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        arrow_downward
+                      </span>
+                    </button>
                   )}
-                  <div ref={directBottomRef} />
                 </div>
+
+                {directTypers.length > 0 && (
+                  <div className="px-4 py-1.5 text-[12px] text-light-primary bg-sky-tint/20 border-t border-light-outline-variant/30 font-body flex items-center gap-2">
+                    <span className="inline-flex gap-0.5" aria-hidden="true">
+                      <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-bounce" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-bounce [animation-delay:120ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-bounce [animation-delay:240ms]" />
+                    </span>
+                    <span>
+                      {directTypers.map((t) => t.name).join(', ')} sedang mengetik...
+                    </span>
+                  </div>
+                )}
 
                 {directError && (
                   <div
@@ -818,13 +1323,87 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                   onSubmit={handleSendDirectMessage}
                   className="p-3 sm:p-4 border-t border-light-outline-variant/50 bg-light-surface-container-lowest flex flex-col gap-2"
                 >
+                  {directReplyTo && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-sky-tint/30 border border-light-primary/30 text-[12px]">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-semibold text-light-primary">
+                          Membalas {directReplyTo.senderName}:
+                        </span>{' '}
+                        <span className="text-light-on-surface-variant truncate">
+                          {directReplyTo.preview}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDirectReplyTo(null)}
+                        aria-label="Batalkan balasan"
+                        className="p-0.5 rounded hover:bg-black/5 text-light-on-surface-variant"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          close
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {directPendingPreview && (
+                    <div className="flex items-center gap-3 px-3 py-2 rounded-lg bg-light-surface-container-low border border-light-outline-variant/60">
+                      <img
+                        src={directPendingPreview}
+                        alt="Pratinjau foto"
+                        className="w-12 h-12 rounded-md object-cover shrink-0"
+                      />
+                      <span className="font-body text-[12px] text-light-on-surface-variant truncate flex-1">
+                        {directPendingFile?.name || 'Foto siap dikirim'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={clearDirectFile}
+                        className="font-body text-[12px] text-light-error hover:underline shrink-0"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex items-end gap-2">
+                    <input
+                      ref={directFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (directPendingPreview) URL.revokeObjectURL(directPendingPreview);
+                        setDirectPendingFile(file);
+                        setDirectPendingPreview(URL.createObjectURL(file));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={previewMode || sendingDirect || schemaMissing || !isStorageConfigured}
+                      title={
+                        previewMode
+                          ? PREVIEW_DISABLED_REASON
+                          : !isStorageConfigured
+                          ? 'Supabase Storage belum diaktifkan.'
+                          : 'Lampirkan foto (maks 5 MB, dikompresi otomatis)'
+                      }
+                      onClick={() => directFileInputRef.current?.click()}
+                      aria-label="Lampirkan foto"
+                      className="w-11 h-11 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest text-light-primary hover:bg-light-surface-container-low flex items-center justify-center shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                        add_photo_alternate
+                      </span>
+                    </button>
                     <textarea
                       rows={2}
                       maxLength={BLUEPRINT_LIMITS.MAX_DIRECT_MESSAGE_LENGTH}
                       value={directDraft}
                       disabled={previewMode || sendingDirect || schemaMissing}
-                      onChange={(e) => setDirectDraft(e.target.value)}
+                      onChange={(e) => handleDirectDraftChange(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
@@ -842,7 +1421,10 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                     <button
                       type="submit"
                       disabled={
-                        previewMode || sendingDirect || schemaMissing || !directDraft.trim()
+                        previewMode ||
+                        sendingDirect ||
+                        schemaMissing ||
+                        (!directDraft.trim() && !directPendingFile)
                       }
                       title={previewMode ? PREVIEW_DISABLED_REASON : 'Kirim pesan'}
                       className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[44px] rounded-lg bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container shadow-sm disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
@@ -866,6 +1448,33 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
             )}
           </div>
         </section>
+      )}
+
+      {lightboxUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau foto chat"
+          onClick={() => setLightboxUrl(null)}
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl(null)}
+            aria-label="Tutup foto"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white hover:bg-white/25 flex items-center justify-center"
+          >
+            <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+              close
+            </span>
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Foto chat ukuran penuh"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-lg object-contain shadow-2xl"
+          />
+        </div>
       )}
     </main>
   );

@@ -3,9 +3,11 @@ import ungLogo from '../assets/images/logo-ung.jpg';
 import {
   AFFILIATION_OPTIONS,
   APP_VERSION,
+  AppNotificationItem,
   AppRoute,
   UserAffiliation,
   UserProfile,
+  UserRestrictionItem,
 } from '../types';
 
 interface AppShellProps {
@@ -13,7 +15,22 @@ interface AppShellProps {
   user: UserProfile;
   authNotice?: string | null;
   dataError?: string | null;
+  activeRestriction?: UserRestrictionItem | null;
   previewMode?: boolean;
+  totalUnreadChat?: number;
+  notifications?: AppNotificationItem[];
+  activeToast?: AppNotificationItem | null;
+  bellPulse?: boolean;
+  browserNotifSupported?: boolean;
+  browserNotifPermission?: NotificationPermission | 'unsupported';
+  browserNotifEnabled?: boolean;
+  notifSoundEnabled?: boolean;
+  onToggleBrowserNotif?: () => void;
+  onToggleNotifSound?: () => void;
+  onNotificationClick?: (item: AppNotificationItem) => void;
+  onMarkAllNotificationsRead?: () => void;
+  onClearNotifications?: () => void;
+  onDismissToast?: () => void;
   onDismissNotice?: () => void;
   onDismissError?: () => void;
   onChangeAffiliation: (affiliation: UserAffiliation) => Promise<void>;
@@ -22,12 +39,61 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+function formatNotifTime(ms: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 45) return 'Baru saja';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} mnt lalu`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} jam lalu`;
+  return new Date(ms).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function getNotifIcon(kind: AppNotificationItem['kind']): { icon: string; tone: string } {
+  if (kind === 'new_lost_item') {
+    return {
+      icon: 'search_off',
+      tone: 'bg-light-tertiary-container/15 text-light-tertiary',
+    };
+  }
+  if (kind === 'direct_message') {
+    return {
+      icon: 'chat',
+      tone: 'bg-sky-tint/50 text-light-primary',
+    };
+  }
+  return {
+    icon: 'forum',
+    tone: 'bg-light-secondary-container/70 text-light-secondary',
+  };
+}
+
 export const AppShell: React.FC<AppShellProps> = ({
   currentRoute,
   user,
   authNotice,
   dataError,
+  activeRestriction = null,
   previewMode = false,
+  totalUnreadChat = 0,
+  notifications = [],
+  activeToast = null,
+  bellPulse = false,
+  browserNotifSupported = false,
+  browserNotifPermission = 'unsupported',
+  browserNotifEnabled = false,
+  notifSoundEnabled = true,
+  onToggleBrowserNotif,
+  onToggleNotifSound,
+  onNotificationClick,
+  onMarkAllNotificationsRead,
+  onClearNotifications,
+  onDismissToast,
   onDismissNotice,
   onDismissError,
   onChangeAffiliation,
@@ -36,17 +102,27 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [savingAffil, setSavingAffil] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  const unreadNotifCount = notifications.filter((item) => !item.read).length;
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
     }
     function handleEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setNotifOpen(false);
+      }
     }
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -110,19 +186,28 @@ export const AppShell: React.FC<AppShellProps> = ({
             {navItems.map((item) => {
               const active =
                 item.route === 'browse' ? isBrowseGroup : currentRoute === item.route;
+              const isChat = item.route === 'chat-room';
               return (
                 <button
                   key={item.route}
                   type="button"
                   onClick={() => onNavigate(item.route)}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-3.5 py-2 rounded-md font-body text-label-lg whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-light-primary ${
+                  className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md font-body text-label-lg whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-light-primary ${
                     active
                       ? 'bg-light-surface-container-low text-light-primary'
                       : 'text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {isChat && totalUnreadChat > 0 && (
+                    <span
+                      aria-label={`${totalUnreadChat} pesan chat belum dibaca`}
+                      className="animate-badge-pop animate-bubble-pulse inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold leading-none tabular-nums"
+                    >
+                      {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -142,21 +227,222 @@ export const AppShell: React.FC<AppShellProps> = ({
             )}
           </nav>
 
-          <div ref={menuRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-expanded={menuOpen}
-              aria-haspopup="true"
-              aria-label={`Menu akun untuk ${user.displayName}`}
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low transition-colors focus-visible:outline-2 focus-visible:outline-light-primary min-h-[40px]"
-            >
-              <span className="w-7 h-7 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm shrink-0">
-                {initial}
-              </span>
-              <span className="hidden sm:inline font-body text-label-md text-light-on-surface whitespace-nowrap max-w-[140px] truncate">
-                {user.displayName}
-              </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <div ref={notifRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setNotifOpen((prev) => !prev);
+                }}
+                aria-expanded={notifOpen}
+                aria-haspopup="true"
+                aria-label={
+                  unreadNotifCount > 0
+                    ? `Notifikasi (${unreadNotifCount} belum dibaca)`
+                    : 'Notifikasi'
+                }
+                className="relative w-10 h-10 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center justify-center text-light-on-surface-variant hover:text-light-primary transition-colors"
+              >
+                <span
+                  className={`material-symbols-outlined text-[21px] ${
+                    bellPulse ? 'animate-bell-ring text-light-primary' : ''
+                  }`}
+                  style={unreadNotifCount > 0 ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                  aria-hidden="true"
+                >
+                  {unreadNotifCount > 0 ? 'notifications_active' : 'notifications'}
+                </span>
+                {unreadNotifCount > 0 && (
+                  <span className="animate-badge-pop animate-bubble-pulse absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-light-error text-light-on-error font-mono text-[10px] font-bold leading-none tabular-nums shadow-sm">
+                    {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Daftar notifikasi"
+                  className="absolute right-0 mt-2 w-[min(92vw,360px)] rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/70 shadow-xl overflow-hidden z-50"
+                >
+                  <div className="px-4 py-3 border-b border-light-outline-variant/40 flex items-center justify-between gap-2 bg-light-surface-container-low/60">
+                    <div className="flex items-center gap-2">
+                      <span className="font-headline text-label-lg text-light-on-surface">
+                        Notifikasi
+                      </span>
+                      {unreadNotifCount > 0 && (
+                        <span className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold tabular-nums">
+                          {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {unreadNotifCount > 0 && onMarkAllNotificationsRead && (
+                        <button
+                          type="button"
+                          onClick={onMarkAllNotificationsRead}
+                          className="font-body text-[12px] font-semibold text-light-primary hover:underline whitespace-nowrap"
+                        >
+                          Tandai dibaca
+                        </button>
+                      )}
+                      {notifications.length > 0 && onClearNotifications && (
+                        <button
+                          type="button"
+                          onClick={onClearNotifications}
+                          className="font-body text-[12px] text-light-on-surface-variant hover:text-light-error whitespace-nowrap"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {!previewMode && browserNotifSupported && onToggleBrowserNotif && (
+                    <div className="px-4 py-2.5 border-b border-light-outline-variant/40 flex items-center justify-between gap-3 bg-light-surface-container-lowest">
+                      <div className="flex flex-col">
+                        <span className="font-body text-label-sm text-light-on-surface">
+                          Notifikasi peramban
+                        </span>
+                        <span className="font-body text-[11px] text-light-on-surface-variant">
+                          {browserNotifPermission === 'denied'
+                            ? 'Diblokir di pengaturan browser'
+                            : browserNotifEnabled
+                            ? 'Aktif saat tab diminimalkan'
+                            : 'Beri tahu meski tab sedang lain'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={browserNotifPermission === 'denied'}
+                        onClick={onToggleBrowserNotif}
+                        className={`px-3 py-1 rounded-full font-body text-[12px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                          browserNotifEnabled && browserNotifPermission === 'granted'
+                            ? 'bg-light-primary text-light-on-primary'
+                            : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
+                        }`}
+                      >
+                        {browserNotifEnabled && browserNotifPermission === 'granted'
+                          ? 'Aktif'
+                          : 'Aktifkan'}
+                      </button>
+                    </div>
+                  )}
+
+                  {!previewMode && onToggleNotifSound && (
+                    <div className="px-4 py-2.5 border-b border-light-outline-variant/40 flex items-center justify-between gap-3 bg-light-surface-container-lowest">
+                      <div className="flex flex-col">
+                        <span className="font-body text-label-sm text-light-on-surface">
+                          Suara notifikasi
+                        </span>
+                        <span className="font-body text-[11px] text-light-on-surface-variant">
+                          Bunyi lembut saat pesan baru masuk
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onToggleNotifSound}
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-body text-[12px] font-semibold whitespace-nowrap transition-colors ${
+                          notifSoundEnabled
+                            ? 'bg-light-primary text-light-on-primary'
+                            : 'border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          {notifSoundEnabled ? 'volume_up' : 'volume_off'}
+                        </span>
+                        <span>{notifSoundEnabled ? 'Aktif' : 'Senyap'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="max-h-[360px] overflow-y-auto divide-y divide-light-outline-variant/30">
+                    {notifications.length === 0 ? (
+                      <div className="py-10 px-6 text-center flex flex-col items-center gap-2">
+                        <span
+                          className="material-symbols-outlined text-[28px] text-light-on-surface-variant/60"
+                          aria-hidden="true"
+                        >
+                          notifications_none
+                        </span>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">
+                          {previewMode
+                            ? 'Notifikasi langsung tidak aktif pada mode pratinjau.'
+                            : 'Belum ada notifikasi baru. Anda akan diberi tahu saat ada pesan masuk atau laporan barang hilang baru.'}
+                        </p>
+                      </div>
+                    ) : (
+                      notifications.map((item) => {
+                        const meta = getNotifIcon(item.kind);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              onNotificationClick?.(item);
+                            }}
+                            className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors hover:bg-light-surface-container-low ${
+                              item.read ? 'opacity-80' : 'bg-sky-tint/20'
+                            }`}
+                          >
+                            <div
+                              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${meta.tone}`}
+                            >
+                              <span
+                                className="material-symbols-outlined text-[18px]"
+                                aria-hidden="true"
+                              >
+                                {meta.icon}
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-body text-label-sm text-light-on-surface truncate">
+                                  {item.title}
+                                </span>
+                                {!item.read && (
+                                  <span
+                                    aria-label="Belum dibaca"
+                                    className="w-2 h-2 rounded-full bg-light-error shrink-0"
+                                  />
+                                )}
+                              </div>
+                              <p className="font-body text-[13px] text-light-on-surface-variant line-clamp-2">
+                                {item.body}
+                              </p>
+                              <span className="font-mono text-[11px] text-light-on-surface-variant/80">
+                                {formatNotifTime(item.createdAtMs)}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div ref={menuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setMenuOpen((prev) => !prev);
+                }}
+                aria-expanded={menuOpen}
+                aria-haspopup="true"
+                aria-label={`Menu akun untuk ${user.displayName}`}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low transition-colors focus-visible:outline-2 focus-visible:outline-light-primary min-h-[40px]"
+              >
+                <span className="w-7 h-7 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm shrink-0">
+                  {initial}
+                </span>
+                <span className="hidden sm:inline font-body text-label-md text-light-on-surface whitespace-nowrap max-w-[140px] truncate">
+                  {user.displayName}
+                </span>
               <span
                 className="material-symbols-outlined text-[18px] text-light-on-surface-variant"
                 aria-hidden="true"
@@ -240,15 +526,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                     setMenuOpen(false);
                     onNavigate('chat-room');
                   }}
-                  className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-on-surface hover:bg-light-surface-container-low text-left"
+                  className="w-full flex items-center justify-between gap-2.5 px-4 py-2.5 text-body-sm text-light-on-surface hover:bg-light-surface-container-low text-left"
                 >
-                  <span
-                    className="material-symbols-outlined text-[18px] text-light-on-surface-variant"
-                    aria-hidden="true"
-                  >
-                    forum
+                  <span className="inline-flex items-center gap-2.5">
+                    <span
+                      className="material-symbols-outlined text-[18px] text-light-on-surface-variant"
+                      aria-hidden="true"
+                    >
+                      forum
+                    </span>
+                    <span>Room Chat</span>
                   </span>
-                  <span>Room Chat</span>
+                  {totalUnreadChat > 0 && (
+                    <span className="animate-badge-pop inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold leading-none tabular-nums">
+                      {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -304,12 +597,40 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </button>
               </div>
             )}
+            </div>
           </div>
         </div>
       </header>
 
-      {(previewMode || authNotice || dataError) && (
+      {(previewMode || activeRestriction || authNotice || dataError) && (
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 flex flex-col gap-2">
+          {activeRestriction && !previewMode && (
+            <div
+              role="alert"
+              className="rounded-lg bg-light-error-container/70 border border-light-error/40 px-4 py-3 flex items-start gap-2.5 text-light-on-error-container"
+            >
+              <span
+                className="material-symbols-outlined text-[20px] text-light-error shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                block
+              </span>
+              <span className="font-body text-body-sm">
+                <strong className="font-semibold">Akun sedang dibatasi sementara:</strong>{' '}
+                Anda belum dapat membuat laporan, klaim, komentar, atau pesan chat baru hingga{' '}
+                <strong className="font-semibold tabular-nums">
+                  {new Date(activeRestriction.blockedUntilMs).toLocaleString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </strong>
+                . Alasan: {activeRestriction.reason}
+              </span>
+            </div>
+          )}
           {previewMode && (
             <div
               role="status"
@@ -423,6 +744,55 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </footer>
 
+      {activeToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-toast-in fixed top-20 inset-x-4 sm:top-auto sm:left-auto sm:bottom-6 sm:right-6 sm:w-[360px] z-50 rounded-xl bg-light-surface-container-lowest border border-light-primary/30 shadow-2xl overflow-hidden"
+        >
+          <div className="p-3.5 flex items-start gap-3">
+            <button
+              type="button"
+              onClick={() => onNotificationClick?.(activeToast)}
+              className="flex items-start gap-3 min-w-0 flex-1 text-left"
+            >
+              <div
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                  getNotifIcon(activeToast.kind).tone
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {getNotifIcon(activeToast.kind).icon}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                <span className="font-body text-label-sm text-light-on-surface truncate">
+                  {activeToast.title}
+                </span>
+                <p className="font-body text-[13px] text-light-on-surface-variant line-clamp-2">
+                  {activeToast.body}
+                </p>
+                <span className="font-body text-[11px] font-semibold text-light-primary mt-0.5">
+                  Ketuk untuk membuka
+                </span>
+              </div>
+            </button>
+            {onDismissToast && (
+              <button
+                type="button"
+                onClick={onDismissToast}
+                aria-label="Tutup pemberitahuan"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low shrink-0"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <nav
         aria-label="Navigasi seluler"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-light-outline-variant/60 bg-light-surface-container-lowest px-1.5 py-1.5 grid grid-cols-5 gap-1"
@@ -430,22 +800,33 @@ export const AppShell: React.FC<AppShellProps> = ({
         {navItems.map((item) => {
           const active =
             item.route === 'browse' ? isBrowseGroup : currentRoute === item.route;
+          const isChat = item.route === 'chat-room';
           return (
             <button
               key={item.route}
               type="button"
               onClick={() => onNavigate(item.route)}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center py-1.5 min-h-[44px] rounded-md ${
+              className={`relative flex flex-col items-center justify-center py-1.5 min-h-[44px] rounded-md ${
                 active ? 'text-light-primary' : 'text-light-on-surface-variant'
               }`}
             >
-              <span
-                className="material-symbols-outlined text-[20px]"
-                style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                aria-hidden="true"
-              >
-                {item.icon}
+              <span className="relative inline-flex items-center justify-center">
+                <span
+                  className="material-symbols-outlined text-[20px]"
+                  style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                  aria-hidden="true"
+                >
+                  {item.icon}
+                </span>
+                {isChat && totalUnreadChat > 0 && (
+                  <span
+                    aria-label={`${totalUnreadChat} pesan chat belum dibaca`}
+                    className="animate-badge-pop animate-bubble-pulse absolute -top-1.5 -right-2.5 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-light-error text-light-on-error font-mono text-[10px] font-bold leading-none tabular-nums shadow-sm"
+                  >
+                    {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                  </span>
+                )}
               </span>
               <span className="font-body text-label-sm">{item.mobileLabel}</span>
             </button>

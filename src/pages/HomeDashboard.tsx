@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
-import { AppRoute, ReportItem, UserProfile } from '../types';
+import React, { useMemo, useState } from 'react';
+import { AppRoute, CampusAnnouncementItem, ReportItem, UserProfile } from '../types';
 import { DEMO_CATALOG_REPORTS } from '../data/seedCatalog';
+import { findTopMatchesForUser } from '../utils/matching';
 import { SafeImage } from '../components/SafeImage';
 import { DemoTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 
 interface HomeDashboardProps {
   user: UserProfile;
   reports: ReportItem[];
+  myReports?: ReportItem[];
+  announcements?: CampusAnnouncementItem[];
   loading: boolean;
   previewMode?: boolean;
   onNavigate: (route: AppRoute) => void;
@@ -28,6 +31,8 @@ export function formatDisplayDate(dateStr: string): string {
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   user,
   reports,
+  myReports = [],
+  announcements = [],
   loading,
   previewMode = false,
   onNavigate,
@@ -36,6 +41,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 }) => {
   const [quickQuery, setQuickQuery] = useState('');
   const [showDemoPreview, setShowDemoPreview] = useState(false);
+  const [dismissedAnnIds, setDismissedAnnIds] = useState<string[]>([]);
 
   const firstName = (user.displayName || 'Mahasiswa').split(' ')[0];
   const publicReports = previewMode
@@ -60,6 +66,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     .sort((a, b) => b.createdAtMs - a.createdAtMs)
     .slice(0, 4);
 
+  const visibleAnnouncements = useMemo(
+    () => announcements.filter((a) => !dismissedAnnIds.includes(a.id)),
+    [announcements, dismissedAnnIds]
+  );
+
+  const recommendedMatches = useMemo(() => {
+    if (previewMode || myReports.length === 0) return [];
+    return findTopMatchesForUser(myReports, publicReports, 4);
+  }, [previewMode, myReports, publicReports]);
+
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
     onSearchBrowse(quickQuery.trim());
@@ -67,6 +83,65 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-8">
+      {visibleAnnouncements.length > 0 && (
+        <section aria-label="Pengumuman resmi kampus" className="flex flex-col gap-2.5">
+          {visibleAnnouncements.map((ann) => {
+            const toneClass =
+              ann.severity === 'urgent'
+                ? 'bg-light-error-container/60 border-light-error/40 text-light-on-error-container'
+                : ann.severity === 'warning'
+                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                : 'bg-sky-tint/40 border-light-primary/35 text-light-on-surface';
+            const iconName =
+              ann.severity === 'urgent'
+                ? 'priority_high'
+                : ann.severity === 'warning'
+                ? 'warning'
+                : 'campaign';
+            const badgeText =
+              ann.severity === 'urgent'
+                ? 'Mendesak'
+                : ann.severity === 'warning'
+                ? 'Penting'
+                : 'Pengumuman Resmi';
+            return (
+              <article
+                key={ann.id}
+                role="status"
+                className={`rounded-xl border px-4 sm:px-5 py-3.5 flex items-start justify-between gap-3 ${toneClass}`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="material-symbols-outlined text-[21px] shrink-0 mt-0.5" aria-hidden="true">
+                    {iconName}
+                  </span>
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-body text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                        {badgeText}
+                      </span>
+                      <span className="font-headline text-label-lg">{ann.title}</span>
+                    </div>
+                    <p className="font-body text-body-sm opacity-90 whitespace-pre-wrap break-words">
+                      {ann.body}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedAnnIds((prev) => [...prev, ann.id])}
+                  aria-label="Tutup pengumuman"
+                  className="p-1 rounded-full hover:bg-black/5 shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    close
+                  </span>
+                </button>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
       <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 shadow-[0_8px_24px_-12px_rgba(0,67,105,0.08)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div className="flex flex-col gap-2 max-w-2xl">
           <div className="inline-flex items-center gap-2">
@@ -224,6 +299,76 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </article>
         </div>
       </section>
+
+      {recommendedMatches.length > 0 && (
+        <section aria-label="Rekomendasi kecocokan otomatis" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">
+                  auto_awesome
+                </span>
+                <h2 className="font-headline text-headline-md text-light-on-surface">
+                  Rekomendasi Kecocokan untuk Laporan Anda
+                </h2>
+              </div>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Dihitung otomatis berdasarkan kategori, area kampus, kedekatan tanggal, dan kata kunci.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('my-reports')}
+              className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap"
+            >
+              Kelola Laporan Saya →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {recommendedMatches.map(({ sourceReport, match }) => (
+              <article
+                key={`${sourceReport.id}-${match.report.id}`}
+                className="rounded-xl bg-light-surface-container-lowest border border-light-primary/30 p-4 flex items-start gap-4 hover:border-light-primary/60 transition-colors"
+              >
+                <SafeImage
+                  src={match.report.imageUrl}
+                  alt={match.report.title}
+                  className="w-20 h-20 rounded-lg object-cover shrink-0"
+                  fallbackIcon={match.report.type === 'Lost' ? 'search_off' : 'inventory_2'}
+                />
+                <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ReportTypeTag type={match.report.type} />
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-[11px] font-bold">
+                        {match.score}% cocok
+                      </span>
+                    </div>
+                  </div>
+                  <h3 className="font-headline text-headline-sm text-light-on-surface truncate">
+                    {match.report.title}
+                  </h3>
+                  <span className="font-body text-[12px] text-light-on-surface-variant truncate">
+                    Cocok dengan: <strong className="text-light-on-surface">{sourceReport.title}</strong>
+                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="font-body text-[12px] text-light-on-surface-variant truncate">
+                      {match.reasons.join(' · ')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenReport(match.report.id)}
+                      className="font-body text-label-sm text-light-primary hover:underline whitespace-nowrap shrink-0"
+                    >
+                      Lihat →
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

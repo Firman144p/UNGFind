@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatReadableError } from '../supabase';
 import {
   AdminAuditLogItem,
+  AnnouncementSeverity,
   AppRoute,
   BLUEPRINT_LIMITS,
   CHAT_ROOMS,
   CLAIM_STATUS_LABELS,
+  CampusAnnouncementItem,
   ChatMessageItem,
   ClaimItem,
   ClaimStatus,
+  ManagedProfileItem,
   REPORT_STATUS_LABELS,
   REPORT_TYPE_LABELS,
   ReportCommentItem,
@@ -25,6 +28,17 @@ import {
   fetchAllCommentsAdmin,
   isChatSchemaMissingError,
 } from '../services/chatService';
+import {
+  autoCloseStaleReportsAdmin,
+  createAnnouncementAdmin,
+  deleteAnnouncementAdmin,
+  fetchAllAnnouncementsAdmin,
+  fetchManagedProfilesAdmin,
+  isMigration0009MissingError,
+  restrictUserAdmin,
+  toggleAnnouncementAdmin,
+  unrestrictUserAdmin,
+} from '../services/supabaseService';
 import { ClaimStatusTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 
 interface AdministratorDashboardProps {
@@ -45,18 +59,36 @@ interface AdministratorDashboardProps {
     reportId: string,
     nextStatus: ClaimStatus,
     adminNote?: string,
-    handoverDate?: string
+    handoverDate?: string,
+    pickupCodeVerified?: boolean
   ) => Promise<void>;
   onDeleteReport: (reportId: string) => Promise<void>;
   onDeleteClaim: (claimId: string) => Promise<void>;
+  onAutoCloseStaleReports?: (daysThreshold: number) => Promise<number>;
+  onAnnouncementsChanged?: () => void;
 }
 
 interface PendingDeleteTarget {
-  kind: 'report' | 'claim' | 'chat' | 'comment';
+  kind: 'report' | 'claim' | 'chat' | 'comment' | 'announcement';
   id: string;
   label: string;
   detail?: string;
 }
+
+const SEVERITY_META: Record<AnnouncementSeverity, { label: string; badgeClass: string }> = {
+  info: {
+    label: 'Informasi',
+    badgeClass: 'bg-sky-tint/40 text-light-primary border-light-primary/25',
+  },
+  warning: {
+    label: 'Peringatan',
+    badgeClass: 'bg-amber-100/80 text-amber-900 border-amber-300/70',
+  },
+  urgent: {
+    label: 'Mendesak',
+    badgeClass: 'bg-light-error-container/70 text-light-error border-light-error/30',
+  },
+};
 
 function formatDateMs(ms: number): string {
   return new Date(ms).toLocaleDateString('id-ID', {
@@ -95,15 +127,18 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   onModerateClaim,
   onDeleteReport,
   onDeleteClaim,
+  onAutoCloseStaleReports,
+  onAnnouncementsChanged,
 }) => {
-  const [activeTab, setActiveTab] = useState<'reports' | 'claims' | 'community' | 'audit'>(
-    'reports'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'reports' | 'claims' | 'community' | 'announcements' | 'users' | 'audit'
+  >('reports');
 
   const [claimStatusFilter, setClaimStatusFilter] = useState('');
   const [activeClaim, setActiveClaim] = useState<ClaimItem | null>(null);
   const [claimPrivateNotes, setClaimPrivateNotes] = useState('');
   const [claimAdminNote, setClaimAdminNote] = useState('');
+  const [claimPickupCodeInput, setClaimPickupCodeInput] = useState('');
   const [handoverDate, setHandoverDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   const [reportStatusFilter, setReportStatusFilter] = useState('');
@@ -115,6 +150,8 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   const [reportHandoverDate, setReportHandoverDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
+  const [staleDays, setStaleDays] = useState<30 | 60 | 90>(60);
+  const [showAutoCloseConfirm, setShowAutoCloseConfirm] = useState(false);
 
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
   const [reportComments, setReportComments] = useState<ReportCommentItem[]>([]);
@@ -122,6 +159,25 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   const [communityLoaded, setCommunityLoaded] = useState(false);
   const [communitySchemaMissing, setCommunitySchemaMissing] = useState(false);
   const [communityError, setCommunityError] = useState<string | null>(null);
+
+  const [announcements, setAnnouncements] = useState<CampusAnnouncementItem[]>([]);
+  const [loadingAnnouncements, setLoadingAnnouncements] = useState(false);
+  const [announcementsLoaded, setAnnouncementsLoaded] = useState(false);
+  const [announcementsSchemaMissing, setAnnouncementsSchemaMissing] = useState(false);
+  const [announcementsError, setAnnouncementsError] = useState<string | null>(null);
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBody, setAnnBody] = useState('');
+  const [annSeverity, setAnnSeverity] = useState<AnnouncementSeverity>('info');
+  const [annExpiresAt, setAnnExpiresAt] = useState('');
+
+  const [managedProfiles, setManagedProfiles] = useState<ManagedProfileItem[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [usersLoaded, setUsersLoaded] = useState(false);
+  const [usersError, setUsersError] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [restrictTarget, setRestrictTarget] = useState<ManagedProfileItem | null>(null);
+  const [restrictDays, setRestrictDays] = useState<1 | 3 | 7 | 30>(7);
+  const [restrictReason, setRestrictReason] = useState('');
 
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteTarget | null>(null);
   const [busyAction, setBusyAction] = useState(false);
@@ -151,11 +207,65 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
     }
   }, []);
 
-  useEffect(() => {
-    if (user.role === 'admin' && activeTab === 'community' && !communityLoaded && !loadingCommunity) {
-      void loadCommunityData();
+  const loadAnnouncementsData = useCallback(async () => {
+    setLoadingAnnouncements(true);
+    setAnnouncementsError(null);
+    setAnnouncementsSchemaMissing(false);
+    try {
+      const list = await fetchAllAnnouncementsAdmin();
+      setAnnouncements(list);
+      setAnnouncementsLoaded(true);
+    } catch (err) {
+      if (isMigration0009MissingError(err)) {
+        setAnnouncementsSchemaMissing(true);
+      } else {
+        setAnnouncementsError(formatReadableError(err));
+      }
+    } finally {
+      setLoadingAnnouncements(false);
     }
-  }, [activeTab, communityLoaded, loadCommunityData, loadingCommunity, user.role]);
+  }, []);
+
+  const loadUsersData = useCallback(async () => {
+    setLoadingUsers(true);
+    setUsersError(null);
+    try {
+      const list = await fetchManagedProfilesAdmin();
+      setManagedProfiles(list);
+      setUsersLoaded(true);
+    } catch (err) {
+      setUsersError(formatReadableError(err));
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user.role !== 'admin') return;
+    if (activeTab === 'community' && !communityLoaded && !loadingCommunity) {
+      void loadCommunityData();
+    } else if (
+      activeTab === 'announcements' &&
+      !announcementsLoaded &&
+      !loadingAnnouncements
+    ) {
+      void loadAnnouncementsData();
+    } else if (activeTab === 'users' && !usersLoaded && !loadingUsers) {
+      void loadUsersData();
+    }
+  }, [
+    activeTab,
+    announcementsLoaded,
+    communityLoaded,
+    loadAnnouncementsData,
+    loadCommunityData,
+    loadUsersData,
+    loadingAnnouncements,
+    loadingCommunity,
+    loadingUsers,
+    user.role,
+    usersLoaded,
+  ]);
 
   const pendingReportsCount = useMemo(
     () =>
@@ -184,6 +294,17 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
     [claims]
   );
 
+  const staleReportsCount = useMemo(() => {
+    const cutoffMs = Date.now() - staleDays * 86_400_000;
+    return reports.filter(
+      (r) =>
+        (r.status === 'Pending Review' ||
+          r.status === 'More Information Needed' ||
+          r.status === 'Active') &&
+        r.updatedAtMs < cutoffMs
+    ).length;
+  }, [reports, staleDays]);
+
   const filteredReports = useMemo(() => {
     return reports.filter((r) => {
       const okS = !reportStatusFilter || r.status === reportStatusFilter;
@@ -195,6 +316,14 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   const filteredClaims = useMemo(() => {
     return claims.filter((c) => !claimStatusFilter || c.status === claimStatusFilter);
   }, [claims, claimStatusFilter]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return managedProfiles;
+    return managedProfiles.filter(
+      (p) => p.displayName.toLowerCase().includes(q) || p.email.toLowerCase().includes(q)
+    );
+  }, [managedProfiles, userSearch]);
 
   if (user.role !== 'admin') {
     return (
@@ -273,6 +402,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
   const openClaimReview = async (claim: ClaimItem) => {
     setActiveClaim(claim);
     setClaimAdminNote(claim.adminNote || '');
+    setClaimPickupCodeInput('');
     setHandoverDate(claim.handoverDate || new Date().toISOString().slice(0, 10));
     setClaimPrivateNotes('Memuat catatan verifikasi privat...');
     setActionError(null);
@@ -296,6 +426,20 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
       setActionError('Pilih tanggal serah terima terlebih dahulu sebelum menandai Selesai.');
       return;
     }
+
+    let pickupCodeVerified = false;
+    if (includeHandover && activeClaim.pickupCode && !activeClaim.pickupCodeVerifiedAtMs) {
+      const expected = activeClaim.pickupCode.trim().toUpperCase();
+      const entered = claimPickupCodeInput.trim().toUpperCase();
+      if (!entered || entered !== expected) {
+        setActionError(
+          'Kode ambil yang dimasukkan tidak cocok. Minta pengklaim menunjukkan kode ambil atau QR di halaman Klaim Saya.'
+        );
+        return;
+      }
+      pickupCodeVerified = true;
+    }
+
     setBusyAction(true);
     setActionError(null);
     try {
@@ -304,7 +448,8 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         activeClaim.reportId,
         nextStatus,
         claimAdminNote.trim() || defaultNote,
-        includeHandover ? handoverDate : undefined
+        includeHandover ? handoverDate : undefined,
+        pickupCodeVerified || Boolean(activeClaim.pickupCodeVerifiedAtMs)
       );
       setFeedback(
         `Status klaim #${activeClaim.claimCode} diperbarui menjadi "${CLAIM_STATUS_LABELS[nextStatus]}".`
@@ -355,6 +500,134 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
     }
   };
 
+  const handleConfirmAutoClose = async () => {
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      const closedCount = onAutoCloseStaleReports
+        ? await onAutoCloseStaleReports(staleDays)
+        : await autoCloseStaleReportsAdmin(staleDays);
+      setShowAutoCloseConfirm(false);
+      setFeedback(
+        closedCount > 0
+          ? `${closedCount} laporan lama (lebih dari ${staleDays} hari) berhasil ditutup otomatis.`
+          : `Tidak ada laporan lama (lebih dari ${staleDays} hari) yang perlu ditutup.`
+      );
+    } catch (err) {
+      if (isMigration0009MissingError(err)) {
+        setActionError(
+          'Fungsi penutupan otomatis belum tersedia. Jalankan migrasi 0009_improvements_pack.sql di SQL Editor Supabase terlebih dahulu.'
+        );
+      } else {
+        setActionError(formatReadableError(err));
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleCreateAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusyAction(true);
+    setActionError(null);
+    setAnnouncementsError(null);
+    try {
+      const created = await createAnnouncementAdmin(
+        {
+          title: annTitle,
+          body: annBody,
+          severity: annSeverity,
+          expiresAt: annExpiresAt || undefined,
+        },
+        user
+      );
+      setAnnouncements((prev) => [created, ...prev]);
+      setAnnTitle('');
+      setAnnBody('');
+      setAnnSeverity('info');
+      setAnnExpiresAt('');
+      setFeedback(`Pengumuman "${created.title}" berhasil dipublikasikan.`);
+      onAnnouncementsChanged?.();
+    } catch (err) {
+      if (isMigration0009MissingError(err)) {
+        setAnnouncementsSchemaMissing(true);
+      } else {
+        setAnnouncementsError(formatReadableError(err));
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleToggleAnnouncement = async (item: CampusAnnouncementItem) => {
+    setBusyAction(true);
+    setAnnouncementsError(null);
+    try {
+      const nextActive = !item.isActive;
+      await toggleAnnouncementAdmin(item.id, nextActive);
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === item.id ? { ...a, isActive: nextActive } : a))
+      );
+      setFeedback(
+        `Pengumuman "${item.title}" ${nextActive ? 'diaktifkan' : 'dinonaktifkan'}.`
+      );
+      onAnnouncementsChanged?.();
+    } catch (err) {
+      setAnnouncementsError(formatReadableError(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleSubmitRestriction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restrictTarget) return;
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      const created = await restrictUserAdmin(
+        restrictTarget.id,
+        restrictDays,
+        restrictReason,
+        user
+      );
+      setManagedProfiles((prev) =>
+        prev.map((p) => (p.id === restrictTarget.id ? { ...p, restriction: created } : p))
+      );
+      setFeedback(
+        `Akun ${restrictTarget.displayName} dibatasi sementara selama ${restrictDays} hari.`
+      );
+      setRestrictTarget(null);
+      setRestrictReason('');
+    } catch (err) {
+      if (isMigration0009MissingError(err)) {
+        setActionError(
+          'Tabel pembatasan pengguna belum tersedia. Jalankan migrasi 0009_improvements_pack.sql di SQL Editor Supabase terlebih dahulu.'
+        );
+      } else {
+        setActionError(formatReadableError(err));
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleLiftRestriction = async (profile: ManagedProfileItem) => {
+    setBusyAction(true);
+    setUsersError(null);
+    try {
+      await unrestrictUserAdmin(profile.id);
+      setManagedProfiles((prev) =>
+        prev.map((p) => (p.id === profile.id ? { ...p, restriction: undefined } : p))
+      );
+      setFeedback(`Blokir sementara untuk ${profile.displayName} telah dicabut.`);
+    } catch (err) {
+      setUsersError(formatReadableError(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
     setBusyAction(true);
@@ -376,6 +649,11 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         await deleteReportComment(pendingDelete.id);
         setReportComments((prev) => prev.filter((c) => c.id !== pendingDelete.id));
         setFeedback('Komentar laporan berhasil dihapus.');
+      } else if (pendingDelete.kind === 'announcement') {
+        await deleteAnnouncementAdmin(pendingDelete.id);
+        setAnnouncements((prev) => prev.filter((a) => a.id !== pendingDelete.id));
+        setFeedback(`Pengumuman "${pendingDelete.label}" berhasil dihapus.`);
+        onAnnouncementsChanged?.();
       }
       setPendingDelete(null);
     } catch (err) {
@@ -430,7 +708,12 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         </div>
       )}
 
-      {actionError && !activeReport && !activeClaim && !pendingDelete && (
+      {actionError &&
+        !activeReport &&
+        !activeClaim &&
+        !pendingDelete &&
+        !showAutoCloseConfirm &&
+        !restrictTarget && (
         <div
           role="alert"
           className="rounded-lg bg-light-error-container/50 border border-light-error/30 px-4 py-3 flex items-center justify-between gap-3"
@@ -535,6 +818,34 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'announcements'}
+          onClick={() => setActiveTab('announcements')}
+          className={`px-4 py-2 rounded-md font-body text-label-md transition-colors whitespace-nowrap ${
+            activeTab === 'announcements'
+              ? 'bg-light-surface-container-lowest text-light-primary shadow-sm'
+              : 'text-light-on-surface-variant hover:text-light-on-surface'
+          }`}
+        >
+          Pengumuman
+          {announcementsLoaded ? ` (${announcements.length})` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'users'}
+          onClick={() => setActiveTab('users')}
+          className={`px-4 py-2 rounded-md font-body text-label-md transition-colors whitespace-nowrap ${
+            activeTab === 'users'
+              ? 'bg-light-surface-container-lowest text-light-primary shadow-sm'
+              : 'text-light-on-surface-variant hover:text-light-on-surface'
+          }`}
+        >
+          Pengguna
+          {usersLoaded ? ` (${managedProfiles.length})` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'audit'}
           onClick={() => setActiveTab('audit')}
           className={`px-4 py-2 rounded-md font-body text-label-md transition-colors whitespace-nowrap ${
@@ -580,6 +891,47 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 <option value="Found">{REPORT_TYPE_LABELS.Found}</option>
                 <option value="Lost">{REPORT_TYPE_LABELS.Lost}</option>
               </select>
+            </div>
+          </div>
+
+          <div className="px-4 sm:px-6 py-3.5 border-b border-light-outline-variant/50 bg-light-surface-container-low/70 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="material-symbols-outlined text-[20px] text-light-primary shrink-0"
+                aria-hidden="true"
+              >
+                auto_delete
+              </span>
+              <p className="font-body text-body-sm text-light-on-surface">
+                Tutup otomatis laporan yang belum selesai lebih dari{' '}
+                <strong className="font-semibold">{staleDays} hari</strong>:{' '}
+                <span className="font-mono text-mono-sm text-light-primary font-semibold">
+                  {staleReportsCount} laporan
+                </span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={staleDays}
+                onChange={(e) => setStaleDays(Number(e.target.value) as 30 | 60 | 90)}
+                aria-label="Batas umur laporan lama"
+                className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-1.5 px-2.5"
+              >
+                <option value={30}>&gt; 30 hari</option>
+                <option value={60}>&gt; 60 hari</option>
+                <option value={90}>&gt; 90 hari</option>
+              </select>
+              <button
+                type="button"
+                disabled={busyAction || staleReportsCount === 0}
+                onClick={() => {
+                  setActionError(null);
+                  setShowAutoCloseConfirm(true);
+                }}
+                className="px-3.5 py-1.5 min-h-[38px] rounded-md border border-light-primary/40 bg-light-surface-container-lowest text-light-primary font-body text-label-sm hover:bg-sky-tint/30 disabled:opacity-50 whitespace-nowrap"
+              >
+                Tutup Kasus Lama
+              </button>
             </div>
           </div>
 
@@ -742,6 +1094,17 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                         <div className="font-mono text-mono-sm text-light-on-surface-variant">
                           Klaim #{claim.claimCode} · {claim.claimantName}
                         </div>
+                        {claim.pickupCode && (
+                          <div className="mt-1 inline-flex items-center gap-1 rounded border border-light-primary/25 bg-sky-tint/30 px-2 py-0.5 font-mono text-[11px] font-semibold text-light-primary">
+                            <span
+                              className="material-symbols-outlined text-[13px]"
+                              aria-hidden="true"
+                            >
+                              qr_code_2
+                            </span>
+                            {claim.pickupCode}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 tabular-nums">
                         {formatDateMs(claim.createdAtMs)}
@@ -995,6 +1358,381 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
             </div>
           )}
         </section>
+      ) : activeTab === 'announcements' ? (
+        <section className="flex flex-col gap-6">
+          <div className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-6 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-headline text-headline-md text-light-on-surface">
+                  Pengumuman Resmi Kampus
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Tampilkan informasi penting atau jadwal posko di halaman Beranda bagi seluruh sivitas UNG.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loadingAnnouncements}
+                onClick={() => void loadAnnouncementsData()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  refresh
+                </span>
+                {loadingAnnouncements ? 'Memuat...' : 'Muat Ulang'}
+              </button>
+            </div>
+
+            {announcementsSchemaMissing ? (
+              <div className="rounded-lg bg-sky-tint/30 border border-light-primary/30 p-4 font-body text-body-sm text-light-on-surface">
+                Tabel pengumuman belum tersedia di basis data Supabase Anda. Jalankan migrasi{' '}
+                <span className="font-mono text-mono-sm">0009_improvements_pack.sql</span> di SQL
+                Editor Supabase untuk mengaktifkan fitur ini.
+              </div>
+            ) : (
+              <>
+                {announcementsError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-light-error-container/50 border border-light-error/30 p-3.5 font-body text-body-sm text-light-error"
+                  >
+                    {announcementsError}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={(e) => void handleCreateAnnouncement(e)}
+                  className="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 p-4 flex flex-col gap-3"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="md:col-span-2 flex flex-col gap-1">
+                      <label
+                        htmlFor="ann-title-input"
+                        className="font-body text-label-sm text-light-on-surface"
+                      >
+                        Judul Pengumuman
+                      </label>
+                      <input
+                        id="ann-title-input"
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={annTitle}
+                        onChange={(e) => setAnnTitle(e.target.value)}
+                        placeholder="Contoh: Jadwal Pengambilan Barang di Posko Rektorat"
+                        className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="ann-severity-select"
+                        className="font-body text-label-sm text-light-on-surface"
+                      >
+                        Tingkat Prioritas
+                      </label>
+                      <select
+                        id="ann-severity-select"
+                        value={annSeverity}
+                        onChange={(e) => setAnnSeverity(e.target.value as AnnouncementSeverity)}
+                        className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
+                      >
+                        <option value="info">Informasi</option>
+                        <option value="warning">Peringatan</option>
+                        <option value="urgent">Mendesak</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="ann-body-input"
+                      className="font-body text-label-sm text-light-on-surface"
+                    >
+                      Isi Pengumuman
+                    </label>
+                    <textarea
+                      id="ann-body-input"
+                      required
+                      rows={2}
+                      maxLength={600}
+                      value={annBody}
+                      onChange={(e) => setAnnBody(e.target.value)}
+                      placeholder="Tuliskan pesan singkat yang jelas untuk mahasiswa dan sivitas kampus..."
+                      className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="ann-expires-input"
+                        className="font-body text-label-sm text-light-on-surface"
+                      >
+                        Berlaku Hingga (opsional)
+                      </label>
+                      <input
+                        id="ann-expires-input"
+                        type="date"
+                        value={annExpiresAt}
+                        onChange={(e) => setAnnExpiresAt(e.target.value)}
+                        className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={busyAction || !annTitle.trim() || !annBody.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[42px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        campaign
+                      </span>
+                      Terbitkan Pengumuman
+                    </button>
+                  </div>
+                </form>
+
+                <div className="flex flex-col gap-3">
+                  {loadingAnnouncements && announcements.length === 0 ? (
+                    <div className="py-8 text-center font-body text-body-sm text-light-on-surface-variant">
+                      Memuat daftar pengumuman...
+                    </div>
+                  ) : announcements.length === 0 ? (
+                    <div className="py-8 text-center font-body text-body-sm text-light-on-surface-variant border border-dashed border-light-outline-variant rounded-lg">
+                      Belum ada pengumuman kampus yang dibuat.
+                    </div>
+                  ) : (
+                    announcements.map((ann) => {
+                      const sev = SEVERITY_META[ann.severity];
+                      return (
+                        <article
+                          key={ann.id}
+                          className="rounded-lg border border-light-outline-variant/60 bg-light-surface-container-lowest p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                        >
+                          <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex items-center rounded border px-2 py-0.5 font-body text-[11px] font-semibold ${sev.badgeClass}`}
+                              >
+                                {sev.label}
+                              </span>
+                              <span
+                                className={`inline-flex items-center rounded px-2 py-0.5 font-body text-[11px] font-semibold ${
+                                  ann.isActive
+                                    ? 'bg-emerald-100/80 text-emerald-900'
+                                    : 'bg-light-surface-container text-light-on-surface-variant'
+                                }`}
+                              >
+                                {ann.isActive ? 'Aktif' : 'Nonaktif'}
+                              </span>
+                              {ann.expiresAtMs && (
+                                <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                                  s/d {formatDateMs(ann.expiresAtMs)}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="font-headline text-headline-sm text-light-on-surface">
+                              {ann.title}
+                            </h3>
+                            <p className="font-body text-body-sm text-light-on-surface-variant break-words">
+                              {ann.body}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleToggleAnnouncement(ann)}
+                              className="px-3 py-1.5 min-h-[38px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm hover:bg-light-surface-container-low disabled:opacity-60 whitespace-nowrap"
+                            >
+                              {ann.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => {
+                                setActionError(null);
+                                setPendingDelete({
+                                  kind: 'announcement',
+                                  id: ann.id,
+                                  label: ann.title,
+                                  detail:
+                                    'Pengumuman ini akan dihapus permanen dan tidak lagi tampil di Beranda.',
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-md border border-light-error/40 text-light-error font-body text-label-sm hover:bg-light-error-container/30 disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <span
+                                className="material-symbols-outlined text-[16px]"
+                                aria-hidden="true"
+                              >
+                                delete
+                              </span>
+                              Hapus
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      ) : activeTab === 'users' ? (
+        <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
+          <div className="p-4 sm:p-6 border-b border-light-outline-variant/50 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                Kelola Akun &amp; Pembatasan Sementara
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Pengguna yang diblokir sementara tidak dapat membuat laporan, klaim, komentar, atau mengirim pesan chat.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Cari nama atau email..."
+                aria-label="Cari pengguna"
+                className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2 min-w-[210px]"
+              />
+              <button
+                type="button"
+                disabled={loadingUsers}
+                onClick={() => void loadUsersData()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-light-outline-variant text-light-primary font-body text-label-sm hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  refresh
+                </span>
+                {loadingUsers ? 'Memuat...' : 'Muat Ulang'}
+              </button>
+            </div>
+          </div>
+
+          {usersError && (
+            <div
+              role="alert"
+              className="m-4 rounded-lg bg-light-error-container/50 border border-light-error/30 p-3.5 font-body text-body-sm text-light-error"
+            >
+              {usersError}
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-light-outline-variant/50 bg-light-surface-container-low text-light-on-surface-variant font-body text-label-sm">
+                  <th className="py-3 px-4">Pengguna</th>
+                  <th className="py-3 px-4">Peran</th>
+                  <th className="py-3 px-4">Status Akun</th>
+                  <th className="py-3 px-4 text-right">Tindakan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant/40 font-body text-body-sm">
+                {loadingUsers && managedProfiles.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="py-8 px-4 text-center text-light-on-surface-variant"
+                    >
+                      Memuat daftar pengguna...
+                    </td>
+                  </tr>
+                ) : filteredUsers.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="py-8 px-4 text-center text-light-on-surface-variant"
+                    >
+                      Tidak ada akun pengguna yang cocok dengan pencarian.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredUsers.map((prof) => {
+                    const isRestricted = Boolean(prof.restriction);
+                    return (
+                      <tr key={prof.id} className="hover:bg-light-surface-container-low/50">
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-light-on-surface">
+                            {prof.displayName}
+                          </div>
+                          <div className="font-mono text-mono-sm text-light-on-surface-variant">
+                            {prof.email}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {prof.role === 'admin' ? (
+                            <span className="inline-flex items-center rounded bg-sky-tint/40 border border-light-primary/25 px-2 py-0.5 font-body text-[11px] font-semibold text-light-primary">
+                              Administrator
+                            </span>
+                          ) : (
+                            <span className="text-light-on-surface-variant">Pengguna</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {isRestricted && prof.restriction ? (
+                            <div className="flex flex-col gap-0.5">
+                              <span className="inline-flex items-center self-start rounded bg-light-error-container/70 border border-light-error/30 px-2 py-0.5 font-body text-[11px] font-semibold text-light-error">
+                                Dibatasi hingga {formatDateMs(prof.restriction.blockedUntilMs)}
+                              </span>
+                              <span className="text-light-on-surface-variant text-body-sm">
+                                {prof.restriction.reason}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="inline-flex items-center rounded bg-emerald-100/80 px-2 py-0.5 font-body text-[11px] font-semibold text-emerald-900">
+                              Aktif
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          {prof.role === 'admin' ? (
+                            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                              —
+                            </span>
+                          ) : isRestricted ? (
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleLiftRestriction(prof)}
+                              className="px-3 py-1.5 min-h-[38px] rounded-md border border-light-primary/40 text-light-primary font-body text-label-sm hover:bg-sky-tint/30 disabled:opacity-60 whitespace-nowrap"
+                            >
+                              Cabut Blokir
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => {
+                                setActionError(null);
+                                setRestrictDays(7);
+                                setRestrictReason('');
+                                setRestrictTarget(prof);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] rounded-md border border-light-error/40 text-light-error font-body text-label-sm hover:bg-light-error-container/30 disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <span
+                                className="material-symbols-outlined text-[16px]"
+                                aria-hidden="true"
+                              >
+                                block
+                              </span>
+                              Blokir Sementara
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       ) : (
         <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden">
           <div className="p-4 sm:p-6 border-b border-light-outline-variant/50 flex flex-wrap items-center justify-between gap-4">
@@ -1003,7 +1741,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                 Log Audit Tindakan Administrator
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Catatan dari basis data mengenai moderasi, penghapusan, dan serah terima laporan maupun klaim.
+                Catatan dari basis data mengenai moderasi, penghapusan, penutupan otomatis, dan serah terima laporan maupun klaim.
               </p>
             </div>
           </div>
@@ -1047,6 +1785,8 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                           ? 'Laporan Dihapus'
                           : log.actionType === 'CLAIM_DELETED'
                           ? 'Klaim Dihapus'
+                          : log.actionType === 'AUTO_CLOSE_STALE_REPORTS'
+                          ? 'Penutupan Otomatis'
                           : 'Laporan Ditinjau'}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-mono-sm">
@@ -1414,13 +2154,52 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               </button>
             </div>
 
-            <div className="rounded-lg bg-light-surface-container-low border border-light-primary/30 p-4 flex flex-col gap-2">
-              <h3 className="font-headline text-headline-sm text-light-on-surface">
-                Catat Serah Terima
-              </h3>
+            <div className="rounded-lg bg-light-surface-container-low border border-light-primary/30 p-4 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-headline text-headline-sm text-light-on-surface">
+                  Catat Serah Terima
+                </h3>
+                {activeClaim.pickupCode && (
+                  <span className="inline-flex items-center gap-1.5 rounded border border-light-primary/30 bg-sky-tint/40 px-2.5 py-1 font-mono text-mono-sm font-semibold text-light-primary">
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      qr_code_2
+                    </span>
+                    {activeClaim.pickupCode}
+                  </span>
+                )}
+              </div>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Konfirmasikan tanggal serah terima setelah memverifikasi kartu identitas UNG pengklaim secara langsung.
+                Konfirmasikan tanggal serah terima setelah memverifikasi kartu identitas UNG dan kode ambil pengklaim secara langsung.
               </p>
+
+              {activeClaim.pickupCode && !activeClaim.pickupCodeVerifiedAtMs && (
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="admin-pickup-code-input"
+                    className="font-body text-label-sm text-light-on-surface"
+                  >
+                    Verifikasi Kode Ambil
+                  </label>
+                  <input
+                    id="admin-pickup-code-input"
+                    type="text"
+                    value={claimPickupCodeInput}
+                    onChange={(e) => setClaimPickupCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Masukkan kode ambil (contoh: UNG-XXXXXX)"
+                    className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-mono text-mono-sm px-3 py-2 uppercase"
+                  />
+                </div>
+              )}
+
+              {activeClaim.pickupCodeVerifiedAtMs && (
+                <div className="inline-flex items-center gap-1.5 text-emerald-800 font-body text-body-sm font-semibold">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    verified
+                  </span>
+                  Kode ambil telah diverifikasi pada {formatDateTimeMs(activeClaim.pickupCodeVerifiedAtMs)}
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="date"
@@ -1544,6 +2323,172 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {showAutoCloseConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-autoclose-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busyAction) setShowAutoCloseConfirm(false);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <div className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-sky-tint/50 text-light-primary flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  auto_delete
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="admin-autoclose-modal-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Konfirmasi Penutupan Otomatis
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Tutup otomatis{' '}
+                  <strong className="font-semibold text-light-on-surface">
+                    {staleReportsCount} laporan
+                  </strong>{' '}
+                  yang tidak diperbarui selama lebih dari {staleDays} hari? Status akan diubah menjadi Selesai dan tercatat di Log Audit.
+                </p>
+              </div>
+            </div>
+
+            {actionError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {actionError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => {
+                  setActionError(null);
+                  setShowAutoCloseConfirm(false);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleConfirmAutoClose()}
+                className="px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
+              >
+                {busyAction ? 'Memproses...' : 'Ya, Tutup Laporan Lama'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {restrictTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-restrict-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busyAction) setRestrictTarget(null);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <form
+            onSubmit={(e) => void handleSubmitRestriction(e)}
+            className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4"
+          >
+            <div>
+              <h2
+                id="admin-restrict-modal-title"
+                className="font-headline text-headline-sm text-light-on-surface"
+              >
+                Blokir Sementara Akun
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                {restrictTarget.displayName} ({restrictTarget.email})
+              </p>
+            </div>
+
+            {actionError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {actionError}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="restrict-days-select"
+                className="font-body text-label-sm text-light-on-surface"
+              >
+                Durasi Pembatasan
+              </label>
+              <select
+                id="restrict-days-select"
+                value={restrictDays}
+                onChange={(e) => setRestrictDays(Number(e.target.value) as 1 | 3 | 7 | 30)}
+                className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
+              >
+                <option value={1}>1 hari</option>
+                <option value={3}>3 hari</option>
+                <option value={7}>7 hari</option>
+                <option value={30}>30 hari</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="restrict-reason-input"
+                className="font-body text-label-sm text-light-on-surface"
+              >
+                Alasan Pembatasan
+              </label>
+              <textarea
+                id="restrict-reason-input"
+                required
+                rows={3}
+                maxLength={400}
+                value={restrictReason}
+                onChange={(e) => setRestrictReason(e.target.value)}
+                placeholder="Contoh: Spam berulang di room chat atau laporan palsu."
+                className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm px-3 py-2"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => {
+                  setActionError(null);
+                  setRestrictTarget(null);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction || restrictReason.trim().length < 3}
+                className="px-4 py-2 min-h-[40px] rounded-md bg-light-error text-light-on-error font-body text-label-md hover:opacity-90 disabled:opacity-60"
+              >
+                {busyAction ? 'Menyimpan...' : 'Terapkan Blokir'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </main>

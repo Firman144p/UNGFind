@@ -9,12 +9,14 @@ import {
   ReportItem,
 } from '../types';
 import { UpdateMyReportInput } from '../services/supabaseService';
+import { countMatchesForReport } from '../utils/matching';
 import { SafeImage } from '../components/SafeImage';
 import { ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 import { formatDisplayDate } from './HomeDashboard';
 
 interface MyReportsProps {
   reports: ReportItem[];
+  allReports?: ReportItem[];
   loading: boolean;
   error?: string | null;
   previewMode?: boolean;
@@ -26,6 +28,7 @@ interface MyReportsProps {
 
 export const MyReports: React.FC<MyReportsProps> = ({
   reports,
+  allReports = [],
   loading,
   error,
   previewMode = false,
@@ -199,6 +202,10 @@ export const MyReports: React.FC<MyReportsProps> = ({
               item.status === 'Pending Review' ||
               item.status === 'More Information Needed' ||
               item.status === 'Active';
+            const matchCount =
+              !previewMode && allReports.length > 0
+                ? countMatchesForReport(item, allReports)
+                : 0;
 
             return (
               <article
@@ -217,6 +224,18 @@ export const MyReports: React.FC<MyReportsProps> = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <ReportTypeTag type={item.type} />
                         <ReportStatusTag status={item.status} />
+                        {matchCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenReport(item.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-[12px] font-semibold hover:opacity-90"
+                          >
+                            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                              auto_awesome
+                            </span>
+                            <span>{matchCount} cocok</span>
+                          </button>
+                        )}
                         <span className="font-mono text-mono-sm text-light-on-surface-variant">
                           #{item.caseCode}
                         </span>

@@ -5,18 +5,41 @@ import {
 } from '../supabase';
 import {
   AdminAuditLogItem,
+  AnnouncementSeverity,
   BLUEPRINT_LIMITS,
+  CampusAnnouncementItem,
   ClaimItem,
   ClaimStatus,
   ItemCategory,
+  ManagedProfileItem,
   ReportItem,
   ReportPrivateDetails,
   ReportStatus,
   ReportType,
   UserAffiliation,
   UserProfile,
+  UserRestrictionItem,
   isDesignatedAdminEmail,
 } from '../types';
+
+export function isMigration0009MissingError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  const code = String(e.code || '');
+  const msg = String(e.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === '42703' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    code === 'PGRST204' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the table') ||
+    msg.includes('could not find the function') ||
+    (msg.includes('column') && msg.includes('does not exist')) ||
+    (msg.includes('relation') && msg.includes('does not exist'))
+  );
+}
 
 function clampString(val: string, maxLen: number): string {
   return val.trim().slice(0, maxLen);
@@ -116,6 +139,11 @@ function mapClaimRow(row: Record<string, unknown>): ClaimItem {
         ? row.last_seen_context
         : undefined,
     status: (row.status as ClaimStatus) ?? 'Pending Review',
+    pickupCode:
+      typeof row.pickup_code === 'string' && row.pickup_code
+        ? row.pickup_code
+        : undefined,
+    pickupCodeVerifiedAtMs: toOptionalMs(row.pickup_code_verified_at),
     adminNote:
       typeof row.admin_note === 'string' && row.admin_note ? row.admin_note : undefined,
     handoverDate:
@@ -532,32 +560,61 @@ export async function deleteReportAdmin(reportId: string): Promise<void> {
   if (error) throw error;
 }
 
-const CLAIM_COLUMNS =
+const CLAIM_COLUMNS_BASE =
   'id, claim_code, report_id, report_title, report_type, case_code, claimant_id, claimant_name, claimant_email, evidence, last_seen_context, status, admin_note, handover_date, reviewed_by_email, reviewed_at, handover_recorded_by_email, handover_recorded_at, created_at, updated_at';
+
+const CLAIM_COLUMNS = `${CLAIM_COLUMNS_BASE}, pickup_code, pickup_code_verified_at`;
 
 export async function fetchMyClaims(uid: string): Promise<ClaimItem[]> {
   const client = requireSupabaseClient();
-  const { data, error } = await client
+  const primary = await client
     .from('claims')
     .select(CLAIM_COLUMNS)
     .eq('claimant_id', uid)
     .order('created_at', { ascending: false })
     .limit(100);
 
+  let rowsData: Record<string, unknown>[] | null = primary.data as Record<string, unknown>[] | null;
+  let error = primary.error;
+
+  if (error && isMigration0009MissingError(error)) {
+    const fallback = await client
+      .from('claims')
+      .select(CLAIM_COLUMNS_BASE)
+      .eq('claimant_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    rowsData = fallback.data as Record<string, unknown>[] | null;
+    error = fallback.error;
+  }
+
   if (error) throw error;
-  return ((data || []) as Record<string, unknown>[]).map(mapClaimRow);
+  return (rowsData || []).map(mapClaimRow);
 }
 
 export async function fetchAllClaimsAdmin(): Promise<ClaimItem[]> {
   const client = requireSupabaseClient();
-  const { data, error } = await client
+  const primary = await client
     .from('claims')
     .select(CLAIM_COLUMNS)
     .order('created_at', { ascending: false })
     .limit(100);
 
+  let rowsData: Record<string, unknown>[] | null = primary.data as Record<string, unknown>[] | null;
+  let error = primary.error;
+
+  if (error && isMigration0009MissingError(error)) {
+    const fallback = await client
+      .from('claims')
+      .select(CLAIM_COLUMNS_BASE)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    rowsData = fallback.data as Record<string, unknown>[] | null;
+    error = fallback.error;
+  }
+
   if (error) throw error;
-  return ((data || []) as Record<string, unknown>[]).map(mapClaimRow);
+  return (rowsData || []).map(mapClaimRow);
 }
 
 export async function fetchAdminAuditLogsAdmin(): Promise<AdminAuditLogItem[]> {
@@ -627,7 +684,7 @@ export async function submitClaim(
       last_seen_context: cleanContext || null,
       status: 'Pending Review',
     })
-    .select(CLAIM_COLUMNS)
+    .select(CLAIM_COLUMNS_BASE)
     .single();
 
   if (error || !data) {
@@ -664,8 +721,9 @@ export async function moderateClaimAdmin(
   nextStatus: ClaimStatus,
   adminNote?: string,
   handoverDate?: string,
-  adminProfile?: UserProfile
-): Promise<void> {
+  adminProfile?: UserProfile,
+  pickupCodeVerified?: boolean
+): Promise<{ pickupCode?: string; pickupCodeVerifiedAtMs?: number }> {
   const client = requireSupabaseClient();
   const nowIso = new Date().toISOString();
 
@@ -692,14 +750,38 @@ export async function moderateClaimAdmin(
     claimUpdate.handover_recorded_by = adminProfile?.uid ?? null;
     claimUpdate.handover_recorded_by_email = adminProfile?.email ?? null;
     claimUpdate.handover_recorded_at = nowIso;
+    if (pickupCodeVerified) {
+      claimUpdate.pickup_code_verified_at = nowIso;
+    }
   }
 
-  const { error: claimError } = await client
+  let returnedPickupCode: string | undefined;
+  let returnedVerifiedAt: number | undefined;
+
+  let { data: updatedClaim, error: claimError } = await client
     .from('claims')
     .update(claimUpdate)
-    .eq('id', claimId);
+    .eq('id', claimId)
+    .select('pickup_code, pickup_code_verified_at')
+    .maybeSingle();
+
+  if (claimError && isMigration0009MissingError(claimError)) {
+    delete claimUpdate.pickup_code_verified_at;
+    ({ error: claimError } = await client
+      .from('claims')
+      .update(claimUpdate)
+      .eq('id', claimId));
+    updatedClaim = null;
+  }
 
   if (claimError) throw claimError;
+  if (updatedClaim) {
+    const rec = updatedClaim as Record<string, unknown>;
+    if (typeof rec.pickup_code === 'string' && rec.pickup_code) {
+      returnedPickupCode = rec.pickup_code;
+    }
+    returnedVerifiedAt = toOptionalMs(rec.pickup_code_verified_at);
+  }
 
   if (nextStatus === 'Completed') {
     const reportPatch: Record<string, unknown> = {
@@ -745,11 +827,254 @@ export async function moderateClaimAdmin(
       .eq('id', reportId);
     if (reportError) throw reportError;
   }
+
+  return {
+    pickupCode: returnedPickupCode,
+    pickupCodeVerifiedAtMs: returnedVerifiedAt,
+  };
 }
 
 export async function deleteClaimAdmin(claimId: string): Promise<void> {
   const client = requireSupabaseClient();
   const { error } = await client.from('claims').delete().eq('id', claimId);
   if (error) throw error;
+}
+
+// ---------- Official Campus Announcements ----------
+
+function mapAnnouncementRow(row: Record<string, unknown>): CampusAnnouncementItem {
+  const sev = row.severity;
+  const severity: AnnouncementSeverity =
+    sev === 'warning' || sev === 'urgent' ? sev : 'info';
+  return {
+    id: String(row.id ?? ''),
+    title: String(row.title ?? ''),
+    body: String(row.body ?? ''),
+    severity,
+    isActive: Boolean(row.is_active),
+    expiresAtMs: toOptionalMs(row.expires_at),
+    createdByEmail:
+      typeof row.created_by_email === 'string' && row.created_by_email
+        ? row.created_by_email
+        : undefined,
+    createdAtMs: toMs(row.created_at),
+    updatedAtMs: toMs(row.updated_at),
+  };
+}
+
+export async function fetchActiveAnnouncements(): Promise<CampusAnnouncementItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('campus_announcements')
+    .select('id, title, body, severity, is_active, expires_at, created_by_email, created_at, updated_at')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (error) {
+    if (isMigration0009MissingError(error)) return [];
+    throw error;
+  }
+  const now = Date.now();
+  return ((data || []) as Record<string, unknown>[])
+    .map(mapAnnouncementRow)
+    .filter((item) => !item.expiresAtMs || item.expiresAtMs > now);
+}
+
+export async function fetchAllAnnouncementsAdmin(): Promise<CampusAnnouncementItem[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('campus_announcements')
+    .select('id, title, body, severity, is_active, expires_at, created_by_email, created_at, updated_at')
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) throw error;
+  return ((data || []) as Record<string, unknown>[]).map(mapAnnouncementRow);
+}
+
+export async function createAnnouncementAdmin(
+  input: {
+    title: string;
+    body: string;
+    severity: AnnouncementSeverity;
+    expiresAt?: string;
+  },
+  adminProfile: UserProfile
+): Promise<CampusAnnouncementItem> {
+  const client = requireSupabaseClient();
+  const cleanTitle = clampString(input.title, 120);
+  const cleanBody = clampString(input.body, 600);
+  if (cleanTitle.length < 3 || cleanBody.length < 5) {
+    throw new Error('Judul minimal 3 karakter dan isi pengumuman minimal 5 karakter.');
+  }
+  const expiresIso =
+    input.expiresAt && input.expiresAt.trim()
+      ? new Date(`${input.expiresAt}T23:59:59Z`).toISOString()
+      : null;
+
+  const { data, error } = await client
+    .from('campus_announcements')
+    .insert({
+      id: generateSafeId('ann'),
+      title: cleanTitle,
+      body: cleanBody,
+      severity: input.severity,
+      is_active: true,
+      expires_at: expiresIso,
+      created_by: adminProfile.uid,
+      created_by_email: adminProfile.email,
+    })
+    .select('id, title, body, severity, is_active, expires_at, created_by_email, created_at, updated_at')
+    .single();
+
+  if (error || !data) throw error || new Error('Gagal membuat pengumuman.');
+  return mapAnnouncementRow(data as Record<string, unknown>);
+}
+
+export async function toggleAnnouncementAdmin(id: string, isActive: boolean): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client
+    .from('campus_announcements')
+    .update({ is_active: isActive, updated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+export async function deleteAnnouncementAdmin(id: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.from('campus_announcements').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ---------- User Restrictions & Moderation ----------
+
+function mapRestrictionRow(row: Record<string, unknown>): UserRestrictionItem {
+  return {
+    userId: String(row.user_id ?? ''),
+    reason: String(row.reason ?? ''),
+    blockedUntilMs: toMs(row.blocked_until),
+    blockedByEmail:
+      typeof row.blocked_by_email === 'string' && row.blocked_by_email
+        ? row.blocked_by_email
+        : undefined,
+    createdAtMs: toMs(row.created_at),
+    updatedAtMs: toMs(row.updated_at),
+  };
+}
+
+export async function fetchMyActiveRestriction(
+  uid: string
+): Promise<UserRestrictionItem | null> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('user_restrictions')
+    .select('user_id, reason, blocked_until, blocked_by_email, created_at, updated_at')
+    .eq('user_id', uid)
+    .maybeSingle();
+
+  if (error) {
+    if (isMigration0009MissingError(error)) return null;
+    return null;
+  }
+  if (!data) return null;
+  const item = mapRestrictionRow(data as Record<string, unknown>);
+  return item.blockedUntilMs > Date.now() ? item : null;
+}
+
+export async function fetchManagedProfilesAdmin(): Promise<ManagedProfileItem[]> {
+  const client = requireSupabaseClient();
+  const [profilesRes, restrictionsRes] = await Promise.all([
+    client
+      .from('profiles')
+      .select('id, email, display_name, affiliation, role, created_at')
+      .order('created_at', { ascending: false })
+      .limit(200),
+    client
+      .from('user_restrictions')
+      .select('user_id, reason, blocked_until, blocked_by_email, created_at, updated_at'),
+  ]);
+
+  if (profilesRes.error) throw profilesRes.error;
+  if (restrictionsRes.error && !isMigration0009MissingError(restrictionsRes.error)) {
+    throw restrictionsRes.error;
+  }
+
+  const restrictionMap = new Map<string, UserRestrictionItem>();
+  const now = Date.now();
+  for (const row of (restrictionsRes.data || []) as Record<string, unknown>[]) {
+    const mapped = mapRestrictionRow(row);
+    if (mapped.blockedUntilMs > now) {
+      restrictionMap.set(mapped.userId, mapped);
+    }
+  }
+
+  return ((profilesRes.data || []) as Record<string, unknown>[]).map((row) => {
+    const aff = row.affiliation;
+    const affiliation: UserAffiliation =
+      aff === 'lecturer' || aff === 'staff' ? aff : 'student';
+    const id = String(row.id ?? '');
+    return {
+      id,
+      email: String(row.email ?? ''),
+      displayName: String(row.display_name ?? 'Pengguna UNG'),
+      affiliation,
+      role: row.role === 'admin' ? 'admin' : 'member',
+      createdAtMs: toMs(row.created_at),
+      restriction: restrictionMap.get(id),
+    };
+  });
+}
+
+export async function restrictUserAdmin(
+  userId: string,
+  days: number,
+  reason: string,
+  adminProfile: UserProfile
+): Promise<UserRestrictionItem> {
+  const client = requireSupabaseClient();
+  const cleanReason = clampString(reason, 400);
+  if (cleanReason.length < 3) {
+    throw new Error('Alasan pembatasan minimal 3 karakter.');
+  }
+  const safeDays = Math.max(1, Math.min(365, Math.round(days)));
+  const blockedUntilIso = new Date(Date.now() + safeDays * 86_400_000).toISOString();
+
+  const { data, error } = await client
+    .from('user_restrictions')
+    .upsert(
+      {
+        user_id: userId,
+        reason: cleanReason,
+        blocked_until: blockedUntilIso,
+        blocked_by: adminProfile.uid,
+        blocked_by_email: adminProfile.email,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    )
+    .select('user_id, reason, blocked_until, blocked_by_email, created_at, updated_at')
+    .single();
+
+  if (error || !data) throw error || new Error('Gagal membatasi akun pengguna.');
+  return mapRestrictionRow(data as Record<string, unknown>);
+}
+
+export async function unrestrictUserAdmin(userId: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.from('user_restrictions').delete().eq('user_id', userId);
+  if (error) throw error;
+}
+
+// ---------- Auto-Close Stale Reports ----------
+
+export async function autoCloseStaleReportsAdmin(daysThreshold: number): Promise<number> {
+  const client = requireSupabaseClient();
+  const safeDays = Math.max(7, Math.min(365, Math.round(daysThreshold)));
+  const { data, error } = await client.rpc('auto_close_stale_reports', {
+    days_threshold: safeDays,
+  });
+  if (error) throw error;
+  return typeof data === 'number' ? data : Number(data || 0);
 }
 

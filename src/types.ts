@@ -190,6 +190,8 @@ export interface ClaimItem {
   evidence: string;
   lastSeenContext?: string;
   status: ClaimStatus;
+  pickupCode?: string;
+  pickupCodeVerifiedAtMs?: number;
   adminNote?: string;
   handoverDate?: string;
   reviewedByEmail?: string;
@@ -209,7 +211,8 @@ export interface AdminAuditLogItem {
     | 'CLAIM_MODERATED'
     | 'HANDOVER_RECORDED'
     | 'REPORT_DELETED'
-    | 'CLAIM_DELETED';
+    | 'CLAIM_DELETED'
+    | 'AUTO_CLOSE_STALE_REPORTS';
   targetType: 'report' | 'claim';
   targetId: string;
   previousStatus?: string;
@@ -254,6 +257,11 @@ export interface ChatMessageItem {
   senderName: string;
   senderAffiliation: UserAffiliation;
   body: string;
+  imagePath?: string;
+  imageUrl?: string;
+  replyToId?: string;
+  replyToSender?: string;
+  replyToPreview?: string;
   createdAtMs: number;
   isDemo?: boolean;
 }
@@ -264,6 +272,7 @@ export interface ReportCommentItem {
   authorId: string;
   authorName: string;
   isReporter: boolean;
+  isPinned?: boolean;
   body: string;
   createdAtMs: number;
   isDemo?: boolean;
@@ -289,8 +298,67 @@ export interface DirectMessageItem {
   senderId: string;
   senderName: string;
   body: string;
+  imagePath?: string;
+  imageUrl?: string;
+  replyToId?: string;
+  replyToSender?: string;
+  replyToPreview?: string;
+  readAtMs?: number;
   createdAtMs: number;
   isDemo?: boolean;
+}
+
+export type NotificationKind = 'chat_room' | 'direct_message' | 'new_lost_item';
+
+export interface AppNotificationItem {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  createdAtMs: number;
+  read: boolean;
+  roomId?: ChatRoomId;
+  threadId?: string;
+  reportId?: string;
+}
+
+export type AnnouncementSeverity = 'info' | 'warning' | 'urgent';
+
+export interface CampusAnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  severity: AnnouncementSeverity;
+  isActive: boolean;
+  expiresAtMs?: number;
+  createdByEmail?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface UserRestrictionItem {
+  userId: string;
+  reason: string;
+  blockedUntilMs: number;
+  blockedByEmail?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ManagedProfileItem {
+  id: string;
+  email: string;
+  displayName: string;
+  affiliation: UserAffiliation;
+  role: 'member' | 'admin';
+  createdAtMs: number;
+  restriction?: UserRestrictionItem;
+}
+
+export interface ReportMatchItem {
+  report: ReportItem;
+  score: number;
+  reasons: string[];
 }
 
 
