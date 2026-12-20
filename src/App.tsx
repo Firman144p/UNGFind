@@ -64,6 +64,7 @@ import {
   UserProfile,
   UserRestrictionItem,
   isAllowedLoginEmail,
+  isDesignatedAdminEmail,
 } from './types';
 import {
   PREVIEW_DISABLED_REASON,
@@ -153,6 +154,21 @@ function readOAuthCallbackError(): string | null {
   return 'Gagal menyelesaikan proses masuk Google. Silakan coba kembali.';
 }
 
+function isAdminEntryRequested(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.toLowerCase();
+  const search = new URLSearchParams(window.location.search);
+  return path === '/admin' || hash === '#admin' || search.get('admin') === '1';
+}
+
+function clearAdminEntryUrl(): void {
+  if (typeof window === 'undefined') return;
+  if (isAdminEntryRequested()) {
+    window.history.replaceState({}, document.title, '/');
+  }
+}
+
 function AppContent() {
   const [guestIdentity, setGuestIdentity] = useState<GuestIdentity>(() =>
     getOrCreateGuestIdentity()
@@ -163,8 +179,11 @@ function AppContent() {
   );
   const [isGuestSession, setIsGuestSession] = useState(true);
   const [fallbackPreview, setFallbackPreview] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<'missing-env' | 'missing-0013' | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
-  const [route, setRoute] = useState<AppRoute>('home');
+  const [route, setRoute] = useState<AppRoute>(() =>
+    isAdminEntryRequested() ? 'sign-in' : 'home'
+  );
   const [unsupportedEmail, setUnsupportedEmail] = useState<string | undefined>(undefined);
   const [authError, setAuthError] = useState<string | null>(() => readOAuthCallbackError());
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
@@ -578,6 +597,7 @@ function AppContent() {
           ]);
 
         setFallbackPreview(false);
+        setFallbackReason(null);
         const byId = new Map<string, ReportItem>();
         for (const r of pubReports) byId.set(r.id, r);
         for (const r of userReports) {
@@ -607,14 +627,13 @@ function AppContent() {
       } catch (err) {
         if (asGuest && isPublicAccessBlockedError(err)) {
           setFallbackPreview(true);
+          setFallbackReason('missing-0013');
           setReports(PREVIEW_REPORTS);
           setMyReports([]);
           setClaims([]);
           setAnnouncements([]);
           setDataError(null);
-          setAuthNotice(
-            'Menampilkan data contoh sementara. Jalankan migrasi supabase/migrations/0013_public_no_login_access.sql di SQL Editor Supabase agar laporan dan chat tanpa login tersimpan permanen.'
-          );
+          setAuthNotice(null);
         } else {
           setDataError(formatReadableError(err));
         }
@@ -770,6 +789,7 @@ const syncAuthUser = useCallback(
   useEffect(() => {
     if (!supabase || !isSupabaseConfigured) {
       setFallbackPreview(true);
+      setFallbackReason('missing-env');
       setReports(PREVIEW_REPORTS);
       setAuthReady(true);
       return;
@@ -864,6 +884,105 @@ const syncAuthUser = useCallback(
     void handleGoogleSignIn();
   };
 
+  const handleEmailPasswordSignIn = async (rawEmail: string, password: string) => {
+    if (!supabase || !isSupabaseConfigured) {
+      setAuthError(
+        'Supabase belum dikonfigurasi. Atur VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY sebelum masuk.'
+      );
+      return;
+    }
+
+    const cleanEmail = rawEmail.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      setAuthError('Masukkan email dan kata sandi administrator.');
+      return;
+    }
+
+    setAuthError(null);
+    setAuthStatusMsg('Memeriksa akun administrator...');
+    setAuthBusy(true);
+    markAdminLoginPending();
+
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (error) {
+        consumeAdminLoginPending();
+        setAuthStatusMsg(null);
+        const lower = error.message.toLowerCase();
+        if (lower.includes('invalid login credentials')) {
+          setAuthError(
+            'Email atau kata sandi salah. Jika Anda biasanya memakai Google, silakan klik "Masuk dengan Google" atau pilih tab "Tautan Email".'
+          );
+        } else {
+          setAuthError(formatReadableError(error));
+        }
+        setAuthBusy(false);
+        return;
+      }
+
+      if (data.user) {
+        await syncAuthUser(data.user);
+      }
+    } catch (err) {
+      consumeAdminLoginPending();
+      setAuthStatusMsg(null);
+      setAuthError(formatReadableError(err));
+      setAuthBusy(false);
+    }
+  };
+
+  const handleMagicLinkSignIn = async (rawEmail: string) => {
+    if (!supabase || !isSupabaseConfigured) {
+      setAuthError(
+        'Supabase belum dikonfigurasi. Atur VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY sebelum masuk.'
+      );
+      return;
+    }
+
+    const cleanEmail = rawEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setAuthError('Masukkan email administrator terlebih dahulu.');
+      return;
+    }
+
+    setAuthError(null);
+    setAuthStatusMsg('Mengirim tautan masuk ke email administrator...');
+    setAuthBusy(true);
+    markAdminLoginPending();
+
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/?admin=1`,
+          shouldCreateUser: isDesignatedAdminEmail(cleanEmail),
+        },
+      });
+
+      if (error) {
+        consumeAdminLoginPending();
+        setAuthStatusMsg(null);
+        setAuthError(formatReadableError(error));
+        setAuthBusy(false);
+        return;
+      }
+
+      setAuthStatusMsg(
+        'Tautan masuk telah dikirim ke email Anda. Buka kotak masuk dan klik tautan tersebut di peramban ini untuk masuk ke Panel Admin.'
+      );
+      setAuthBusy(false);
+    } catch (err) {
+      consumeAdminLoginPending();
+      setAuthStatusMsg(null);
+      setAuthError(formatReadableError(err));
+      setAuthBusy(false);
+    }
+  };
+
   const handleEnterPreview = () => {
     if (!isPreviewModeAvailable) return;
     setAuthError(null);
@@ -908,6 +1027,12 @@ const syncAuthUser = useCallback(
       setRoute('home');
       return;
     }
+    if (fallbackPreview) {
+      if (isSupabaseConfigured) {
+        await loadLiveUserData(user, true, guestIdentity.ownerToken);
+      }
+      return;
+    }
     if (supabase) {
       await supabase.auth.signOut();
     }
@@ -926,6 +1051,7 @@ const syncAuthUser = useCallback(
     setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
     setUnreadDirectCounts({});
     seenEventIdsRef.current.clear();
+    clearAdminEntryUrl();
     setRoute('home');
     if (isSupabaseConfigured) {
       void loadLiveUserData(guestProfile, true, guestIdentity.ownerToken);
@@ -1336,10 +1462,13 @@ const syncAuthUser = useCallback(
           setRoute(next);
         }}
         onGoogleSignIn={handleGoogleSignIn}
+        onEmailPasswordSignIn={handleEmailPasswordSignIn}
+        onMagicLinkSignIn={handleMagicLinkSignIn}
         onChooseAnotherGoogleAccount={handleChooseAnotherGoogleAccount}
         onBackToHome={() => {
           setAuthError(null);
           setAuthStatusMsg(null);
+          clearAdminEntryUrl();
           setRoute('home');
         }}
         onEnterPreview={isPreviewModeAvailable ? handleEnterPreview : undefined}
@@ -1371,6 +1500,7 @@ const syncAuthUser = useCallback(
       dataError={isPreviewActive ? null : dataError}
       activeRestriction={isPreviewActive ? null : activeRestriction}
       previewMode={isPreviewActive}
+      fallbackReason={fallbackPreview ? fallbackReason : null}
       totalUnreadChat={isPreviewActive ? 0 : totalUnreadChat}
       notifications={isPreviewActive ? [] : notifications}
       activeToast={isPreviewActive ? null : activeToast}

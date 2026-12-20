@@ -13,6 +13,8 @@ interface AuthPageProps {
   busy?: boolean;
   onModeChange: (mode: 'sign-in' | 'sign-up') => void;
   onGoogleSignIn: () => void;
+  onEmailPasswordSignIn?: (email: string, password: string) => Promise<void> | void;
+  onMagicLinkSignIn?: (email: string) => Promise<void> | void;
   onChooseAnotherGoogleAccount?: () => void;
   onBackToHome?: () => void;
   onEnterPreview?: () => void;
@@ -33,14 +35,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   authError,
   statusMessage,
   busy = false,
-  onModeChange,
+  onModeChange: _onModeChange,
   onGoogleSignIn,
+  onEmailPasswordSignIn,
+  onMagicLinkSignIn,
   onChooseAnotherGoogleAccount,
   onBackToHome,
   onEnterPreview,
 }) => {
   const isEmbeddedPreview = React.useMemo(() => isEmbeddedPreviewFrame(), []);
   const handleSelectAnotherAccount = onChooseAnotherGoogleAccount ?? onGoogleSignIn;
+  const [showEmailForm, setShowEmailForm] = React.useState(false);
+  const [adminEmail, setAdminEmail] = React.useState('');
+  const [adminPassword, setAdminPassword] = React.useState('');
+  const [emailAuthMethod, setEmailAuthMethod] = React.useState<'password' | 'magic-link'>('password');
   if (mode === 'unsupported-account') {
     const initial = (attemptedEmail || 'U').charAt(0).toUpperCase();
     return (
@@ -305,6 +313,118 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     {busy ? 'Mengarahkan ke Google...' : 'Masuk dengan Google'}
                   </span>
                 </button>
+
+                {(onEmailPasswordSignIn || onMagicLinkSignIn) && (
+                  <div className="flex flex-col gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowEmailForm((prev) => !prev)}
+                      disabled={busy || !isSupabaseConfigured}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-body text-label-md hover:bg-light-surface-container transition-colors disabled:opacity-60"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        mail
+                      </span>
+                      <span>
+                        {showEmailForm
+                          ? 'Sembunyikan Login Email Admin'
+                          : 'Atau Masuk dengan Email Admin'}
+                      </span>
+                    </button>
+
+                    {showEmailForm && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (emailAuthMethod === 'magic-link' && onMagicLinkSignIn) {
+                            void onMagicLinkSignIn(adminEmail);
+                          } else if (onEmailPasswordSignIn) {
+                            void onEmailPasswordSignIn(adminEmail, adminPassword);
+                          }
+                        }}
+                        className="rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 p-4 flex flex-col gap-3"
+                      >
+                        <div className="flex gap-2">
+                          {onEmailPasswordSignIn && (
+                            <button
+                              type="button"
+                              onClick={() => setEmailAuthMethod('password')}
+                              className={`flex-1 py-1.5 px-2.5 rounded text-label-sm font-body border transition-colors ${
+                                emailAuthMethod === 'password'
+                                  ? 'bg-light-primary text-light-on-primary border-light-primary'
+                                  : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant/60'
+                              }`}
+                            >
+                              Kata Sandi
+                            </button>
+                          )}
+                          {onMagicLinkSignIn && (
+                            <button
+                              type="button"
+                              onClick={() => setEmailAuthMethod('magic-link')}
+                              className={`flex-1 py-1.5 px-2.5 rounded text-label-sm font-body border transition-colors ${
+                                emailAuthMethod === 'magic-link'
+                                  ? 'bg-light-primary text-light-on-primary border-light-primary'
+                                  : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant/60'
+                              }`}
+                            >
+                              Tautan Email
+                            </button>
+                          )}
+                        </div>
+
+                        <label className="flex flex-col gap-1">
+                          <span className="font-body text-label-sm text-light-on-surface">
+                            Email Administrator
+                          </span>
+                          <input
+                            type="email"
+                            required
+                            autoComplete="email"
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmail(e.target.value)}
+                            placeholder="Masukkan email administrator"
+                            className="w-full px-3 py-2 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary"
+                          />
+                        </label>
+
+                        {emailAuthMethod === 'password' && (
+                          <label className="flex flex-col gap-1">
+                            <span className="font-body text-label-sm text-light-on-surface">
+                              Kata Sandi
+                            </span>
+                            <input
+                              type="password"
+                              required
+                              autoComplete="current-password"
+                              value={adminPassword}
+                              onChange={(e) => setAdminPassword(e.target.value)}
+                              placeholder="Masukkan kata sandi"
+                              className="w-full px-3 py-2 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary"
+                            />
+                          </label>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={busy || !isSupabaseConfigured}
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container transition-colors disabled:opacity-60"
+                        >
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                            {emailAuthMethod === 'magic-link' ? 'send' : 'login'}
+                          </span>
+                          <span>
+                            {busy
+                              ? 'Memproses...'
+                              : emailAuthMethod === 'magic-link'
+                              ? 'Kirim Tautan Masuk ke Email'
+                              : 'Masuk dengan Email'}
+                          </span>
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
 
                 {onBackToHome && (
                   <button

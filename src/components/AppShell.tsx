@@ -17,6 +17,7 @@ interface AppShellProps {
   dataError?: string | null;
   activeRestriction?: UserRestrictionItem | null;
   previewMode?: boolean;
+  fallbackReason?: 'missing-env' | 'missing-0013' | null;
   totalUnreadChat?: number;
   notifications?: AppNotificationItem[];
   activeToast?: AppNotificationItem | null;
@@ -82,6 +83,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   dataError,
   activeRestriction = null,
   previewMode = false,
+  fallbackReason = null,
   totalUnreadChat = 0,
   notifications = [],
   activeToast = null,
@@ -597,29 +599,45 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </button>
                 )}
 
-                {!(isGuest && !previewMode) && (
-                  <>
-                    <div className="my-1 border-t border-light-outline-variant/40" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onSignOut();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-error hover:bg-light-error-container/30 text-left"
-                    >
-                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                        logout
-                      </span>
-                      <span>
-                        {previewMode
-                          ? 'Keluar dari Pratinjau'
-                          : user.role === 'admin'
-                          ? 'Keluar Admin'
-                          : 'Keluar'}
-                      </span>
-                    </button>
-                  </>
+                <div className="my-1 border-t border-light-outline-variant/40" />
+                {isGuest && !previewMode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (onOpenAdminLogin) {
+                        onOpenAdminLogin();
+                      } else {
+                        onNavigate('admin');
+                      }
+                    }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-primary hover:bg-light-surface-container-low text-left"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      admin_panel_settings
+                    </span>
+                    <span>Masuk Panel Admin</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onSignOut();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-error hover:bg-light-error-container/30 text-left"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      logout
+                    </span>
+                    <span>
+                      {previewMode
+                        ? 'Keluar dari Pratinjau'
+                        : user.role === 'admin'
+                        ? 'Keluar Admin'
+                        : 'Keluar'}
+                    </span>
+                  </button>
                 )}
               </div>
             )}
@@ -667,20 +685,60 @@ export const AppShell: React.FC<AppShellProps> = ({
                   className="material-symbols-outlined text-[20px] text-light-primary shrink-0 mt-0.5 sm:mt-0"
                   aria-hidden="true"
                 >
-                  visibility
+                  {fallbackReason ? 'settings_alert' : 'visibility'}
                 </span>
                 <span className="font-body text-body-sm">
-                  <strong className="font-semibold">Mode Pratinjau (Hanya Lihat):</strong>{' '}
-                  Menampilkan data contoh fiktif tanpa login. Tombol buat, ubah, klaim, dan unggah laporan dinonaktifkan, dan tidak ada data yang dikirim ke Supabase.
+                  {fallbackReason === 'missing-env' ? (
+                    <>
+                      <strong className="font-semibold">
+                        Konfigurasi Supabase belum diatur pada hosting:
+                      </strong>{' '}
+                      Tambahkan <span className="font-mono text-mono-sm">VITE_SUPABASE_URL</span>{' '}
+                      dan <span className="font-mono text-mono-sm">VITE_SUPABASE_ANON_KEY</span>{' '}
+                      di Environment Variables Netlify lalu deploy ulang agar fitur lapor barang hilang,
+                      temuan, klaim, dan chat aktif.
+                    </>
+                  ) : fallbackReason === 'missing-0013' ? (
+                    <>
+                      <strong className="font-semibold">
+                        Akses publik database belum diaktifkan:
+                      </strong>{' '}
+                      Jalankan migrasi{' '}
+                      <span className="font-mono text-mono-sm">
+                        supabase/migrations/0013_public_no_login_access.sql
+                      </span>{' '}
+                      dan{' '}
+                      <span className="font-mono text-mono-sm">
+                        0014_anti_spam_protection.sql
+                      </span>{' '}
+                      di SQL Editor Supabase agar semua fitur tanpa login aktif.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="font-semibold">Mode Pratinjau (Hanya Lihat):</strong>{' '}
+                      Menampilkan data contoh fiktif tanpa login. Tombol buat, ubah, klaim, dan
+                      unggah laporan dinonaktifkan, dan tidak ada data yang dikirim ke Supabase.
+                    </>
+                  )}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap shrink-0"
-              >
-                Keluar dari Pratinjau
-              </button>
+              {fallbackReason === 'missing-0013' ? (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap shrink-0"
+                >
+                  Coba Hubungkan Ulang
+                </button>
+              ) : fallbackReason === 'missing-env' ? null : (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap shrink-0"
+                >
+                  Keluar dari Pratinjau
+                </button>
+              )}
             </div>
           )}
           {authNotice && (
