@@ -250,12 +250,14 @@ export async function ensureUserProfile(
     throw fetchError;
   }
 
+  const initialAffiliation: UserAffiliation = isAdmin ? defaultAffiliation : 'student';
+
   if (!existing) {
     const { error: insertError } = await client.from('profiles').insert({
       id: user.id,
       display_name: displayName,
       email,
-      affiliation: defaultAffiliation,
+      affiliation: initialAffiliation,
       role: 'member',
     });
 
@@ -267,14 +269,18 @@ export async function ensureUserProfile(
       uid: user.id,
       displayName,
       email,
-      affiliation: defaultAffiliation,
+      affiliation: initialAffiliation,
       role: isAdmin ? 'admin' : 'member',
     };
   }
 
   const affiliationRaw = existing.affiliation;
   const affiliation: UserAffiliation =
-    affiliationRaw === 'lecturer' || affiliationRaw === 'staff' ? affiliationRaw : 'student';
+    !isAdmin && email.toLowerCase().endsWith('@mahasiswa.ung.ac.id')
+      ? 'student'
+      : affiliationRaw === 'lecturer' || affiliationRaw === 'staff'
+      ? affiliationRaw
+      : 'student';
 
   return {
     uid: user.id,
@@ -283,19 +289,6 @@ export async function ensureUserProfile(
     affiliation,
     role: isAdmin ? 'admin' : 'member',
   };
-}
-
-export async function updateUserAffiliation(
-  uid: string,
-  affiliation: UserAffiliation
-): Promise<void> {
-  const client = requireSupabaseClient();
-  const { error } = await client
-    .from('profiles')
-    .update({ affiliation })
-    .eq('id', uid);
-
-  if (error) throw error;
 }
 
 const PUBLIC_REPORT_COLUMNS =

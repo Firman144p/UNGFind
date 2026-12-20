@@ -5,7 +5,6 @@ import {
   APP_VERSION,
   AppNotificationItem,
   AppRoute,
-  UserAffiliation,
   UserProfile,
   UserRestrictionItem,
 } from '../types';
@@ -33,7 +32,6 @@ interface AppShellProps {
   onDismissToast?: () => void;
   onDismissNotice?: () => void;
   onDismissError?: () => void;
-  onChangeAffiliation: (affiliation: UserAffiliation) => Promise<void>;
   onNavigate: (route: AppRoute) => void;
   onSignOut: () => void;
   children: React.ReactNode;
@@ -96,14 +94,12 @@ export const AppShell: React.FC<AppShellProps> = ({
   onDismissToast,
   onDismissNotice,
   onDismissError,
-  onChangeAffiliation,
   onNavigate,
   onSignOut,
   children,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [savingAffil, setSavingAffil] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -148,16 +144,6 @@ export const AppShell: React.FC<AppShellProps> = ({
     currentRoute === 'browse' ||
     currentRoute === 'report-details' ||
     currentRoute === 'submit-claim';
-
-  const handleAffiliationSelect = async (next: UserAffiliation) => {
-    if (next === user.affiliation) return;
-    setSavingAffil(true);
-    try {
-      await onChangeAffiliation(next);
-    } finally {
-      setSavingAffil(false);
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col justify-between pb-16 md:pb-0 bg-light-surface text-light-on-surface overflow-x-hidden">
@@ -460,45 +446,29 @@ export const AppShell: React.FC<AppShellProps> = ({
                   <div className="font-mono text-mono-sm text-light-on-surface-variant truncate">
                     {user.email}
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-1.5">
-                    <label
-                      htmlFor="user-affiliation-select"
-                      className="font-body text-label-sm text-light-on-surface-variant"
-                    >
-                      Peran UNG:
-                    </label>
-                    <select
-                      id="user-affiliation-select"
-                      value={user.affiliation}
-                      disabled={savingAffil || previewMode}
-                      title={
-                        previewMode
-                          ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
-                          : undefined
-                      }
-                      onChange={(e) =>
-                        handleAffiliationSelect(e.target.value as UserAffiliation)
-                      }
-                      className="rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-body text-label-sm py-1 px-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {AFFILIATION_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="mt-1 flex items-center justify-between gap-2 pt-1.5">
+                    <span className="font-body text-label-sm text-light-on-surface-variant">
+                      Peran UNG
+                    </span>
+                    {previewMode ? (
+                      <span className="font-body text-label-sm text-light-primary">
+                        Mode Pratinjau
+                      </span>
+                    ) : user.role === 'admin' ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-primary/10 text-light-primary font-body text-label-sm font-semibold">
+                        Administrator Resmi
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm font-semibold">
+                        {affiliationLabel}
+                      </span>
+                    )}
                   </div>
-                  {previewMode ? (
-                    <div className="mt-1 font-body text-label-sm text-light-primary">
-                      Mode Pratinjau (Hanya Lihat)
-                    </div>
-                  ) : user.role === 'admin' ? (
-                    <div className="mt-1 font-body text-label-sm text-light-primary">
-                      Administrator Resmi ({affiliationLabel})
-                    </div>
-                  ) : (
-                    <div className="mt-1 font-body text-label-sm text-light-on-surface-variant">
-                      {affiliationLabel} UNG Terverifikasi
+                  {!previewMode && (
+                    <div className="font-body text-[12px] text-light-on-surface-variant">
+                      {user.role === 'admin'
+                        ? 'Akun administrator terverifikasi'
+                        : `${affiliationLabel} UNG terverifikasi (ditetapkan sistem)`}
                     </div>
                   )}
                 </div>

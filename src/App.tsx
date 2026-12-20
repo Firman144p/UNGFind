@@ -41,7 +41,6 @@ import {
   resubmitClaimEvidence,
   submitClaim,
   updateMyReport,
-  updateUserAffiliation,
 } from './services/supabaseService';
 import {
   AdminAuditLogItem,
@@ -55,7 +54,6 @@ import {
   ReportItem,
   ReportPrivateDetails,
   ReportStatus,
-  UserAffiliation,
   UserProfile,
   UserRestrictionItem,
   isAllowedLoginEmail,
@@ -788,16 +786,6 @@ function AppContent() {
     setRoute('sign-in');
   };
 
-  const handleChangeAffiliation = async (affiliation: UserAffiliation) => {
-    if (previewMode || !user) return;
-    try {
-      await updateUserAffiliation(user.uid, affiliation);
-      setUser({ ...user, affiliation });
-    } catch (err) {
-      setDataError(formatReadableError(err));
-    }
-  };
-
   const handleNavigate = (nextRoute: AppRoute) => {
     if (
       previewMode &&
@@ -1214,7 +1202,6 @@ function AppContent() {
       onDismissToast={() => setActiveToast(null)}
       onDismissNotice={() => setAuthNotice(null)}
       onDismissError={() => setDataError(null)}
-      onChangeAffiliation={handleChangeAffiliation}
       onNavigate={handleNavigate}
       onSignOut={handleSignOut}
     >
