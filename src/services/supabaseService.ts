@@ -234,7 +234,8 @@ export async function checkIsAdmin(user: User): Promise<boolean> {
 
 export async function ensureUserProfile(
   user: User,
-  defaultAffiliation: UserAffiliation = 'student'
+  defaultAffiliation: UserAffiliation = 'student',
+  preferredDisplayName?: string
 ): Promise<UserProfile> {
   const client = requireSupabaseClient();
   const isAdmin = await checkIsAdmin(user);
@@ -247,7 +248,10 @@ export async function ensureUserProfile(
       : '';
 
   const displayName = clampString(
-    metaName || user.email?.split('@')[0] || 'Anggota UNG',
+    (preferredDisplayName && preferredDisplayName.trim()) ||
+      metaName ||
+      user.email?.split('@')[0] ||
+      'Anggota UNG',
     BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
   );
   const email = clampString(user.email || '', BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH);
@@ -301,6 +305,43 @@ export async function ensureUserProfile(
     affiliation,
     role: isAdmin ? 'admin' : 'member',
   };
+}
+
+export async function updateMyDisplayName(
+  uid: string,
+  nextDisplayName: string
+): Promise<string> {
+  const client = requireSupabaseClient();
+  const clean = clampString(
+    nextDisplayName.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' '),
+    60
+  );
+  if (clean.length < 2) {
+    throw new Error('Nama tampilan minimal terdiri dari 2 karakter.');
+  }
+
+  const rpcRes = await client.rpc('update_my_display_name', {
+    p_display_name: clean,
+  });
+
+  if (!rpcRes.error) {
+    return typeof rpcRes.data === 'string' && rpcRes.data ? rpcRes.data : clean;
+  }
+
+  if (!isMigration0009MissingError(rpcRes.error)) {
+    throw rpcRes.error;
+  }
+
+  const { error: directErr } = await client
+    .from('profiles')
+    .update({
+      display_name: clean,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', uid);
+
+  if (directErr) throw directErr;
+  return clean;
 }
 
 const PUBLIC_REPORT_COLUMNS =
@@ -571,6 +612,37 @@ export async function updateMyReport(
   }
 
   return nextStatus;
+}
+
+export async function resolveMyReport(
+  reportId: string,
+  handoverDate?: string,
+  guestOwnerToken?: string
+): Promise<string> {
+  const client = requireSupabaseClient();
+  const cleanDate =
+    handoverDate && /^\d{4}-\d{2}-\d{2}$/.test(handoverDate.trim())
+      ? handoverDate.trim()
+      : null;
+
+  const { data, error } = await client.rpc('resolve_own_report', {
+    p_report_id: reportId,
+    p_owner_token: guestOwnerToken ?? null,
+    p_handover_date: cleanDate,
+  });
+
+  if (error) {
+    if (isMigration0009MissingError(error)) {
+      throw new Error(
+        'Fitur selesaikan kasus oleh pelapor belum diaktifkan di database. Jalankan migrasi supabase/migrations/0016_resolve_own_report_and_profile_name.sql di SQL Editor Supabase.'
+      );
+    }
+    throw error;
+  }
+
+  return typeof data === 'string' && data
+    ? data
+    : cleanDate || new Date().toISOString().slice(0, 10);
 }
 
 export async function moderateReportAdmin(

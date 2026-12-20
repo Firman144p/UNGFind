@@ -38,7 +38,16 @@ interface ReportDetailsProps {
   onStartClaim: (report: ReportItem) => void;
   onReportFoundFromLost?: (report: ReportItem) => void;
   onStartDirectChat?: (report: ReportItem) => Promise<void>;
+  onResolveReport?: (reportId: string, handoverDate?: string) => Promise<void>;
   onDeleteReport?: (reportId: string) => Promise<void>;
+}
+
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function formatCommentTime(ms: number): string {
@@ -59,8 +68,9 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   onNavigate,
   onOpenReport,
   onStartClaim,
-  onReportFoundFromLost,
+  onReportFoundFromLost: _onReportFoundFromLost,
   onStartDirectChat,
+  onResolveReport,
   onDeleteReport,
 }) => {
   const [privateDetails, setPrivateDetails] = useState<ReportPrivateDetails | null>(null);
@@ -76,6 +86,10 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingReport, setDeletingReport] = useState(false);
   const [deleteReportError, setDeleteReportError] = useState<string | null>(null);
+  const [showResolveModal, setShowResolveModal] = useState(false);
+  const [resolveDate, setResolveDate] = useState<string>(() => getLocalTodayIso());
+  const [resolvingReport, setResolvingReport] = useState(false);
+  const [resolveReportError, setResolveReportError] = useState<string | null>(null);
 
   const potentialMatches = useMemo(
     () => findReportMatches(report, allReports, 4),
@@ -263,12 +277,34 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     (report.status === 'Active' || report.status === 'Claim Submitted');
 
   const isOwnReport = report.reporterId === user.uid;
+  const canResolveReport =
+    !previewMode &&
+    !report.isDemo &&
+    Boolean(onResolveReport) &&
+    (isOwnReport || user.role === 'admin') &&
+    report.status !== 'Resolved' &&
+    report.status !== 'Rejected';
+
   const canDeleteReport =
     !previewMode &&
     !report.isDemo &&
     Boolean(onDeleteReport) &&
     (user.role === 'admin' ||
       (isOwnReport && report.status !== 'Resolved' && report.status !== 'Claim Submitted'));
+
+  const handleConfirmResolveReport = async () => {
+    if (!onResolveReport || !canResolveReport || resolvingReport) return;
+    setResolvingReport(true);
+    setResolveReportError(null);
+    try {
+      await onResolveReport(report.id, resolveDate || getLocalTodayIso());
+      setShowResolveModal(false);
+    } catch (err) {
+      setResolveReportError(formatReadableError(err));
+    } finally {
+      setResolvingReport(false);
+    }
+  };
 
   const handleConfirmDeleteReport = async () => {
     if (!onDeleteReport || !canDeleteReport || deletingReport) return;
@@ -483,23 +519,32 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                   </span>
                 </button>
               ) : report.type === 'Lost' ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onReportFoundFromLost
-                      ? onReportFoundFromLost(report)
-                      : onNavigate('report-found')
-                  }
-                  className="w-full sm:w-auto sm:flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-lg leading-snug text-center hover:opacity-90 transition-opacity"
-                >
-                  <span
-                    className="material-symbols-outlined text-[20px] shrink-0"
-                    aria-hidden="true"
+                !isOwnReport && report.status !== 'Rejected' && report.status !== 'Resolved' ? (
+                  <button
+                    type="button"
+                    disabled={startingChat || !onStartDirectChat}
+                    title="Mulai chat langsung dengan pemilik barang"
+                    onClick={handleStartDirectChat}
+                    className="w-full sm:w-auto sm:flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg leading-snug text-center shadow-sm hover:bg-light-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    inventory_2
-                  </span>
-                  <span>Menemukan barang ini? Laporkan Temuan</span>
-                </button>
+                    <span className="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">
+                      chat
+                    </span>
+                    <span>
+                      {startingChat ? 'Membuka Chat...' : 'Menemukan Barang Ini? Chat Pemilik'}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-label-lg text-center">
+                    <span>
+                      {report.status === 'Resolved'
+                        ? 'Kasus Selesai & Dikembalikan'
+                        : report.status === 'Rejected'
+                        ? 'Laporan Ditutup'
+                        : 'Laporan Kehilangan Anda'}
+                    </span>
+                  </div>
+                )
               ) : (
                 <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-label-lg">
                   <span>
@@ -514,7 +559,9 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 </div>
               )}
 
-              {!isOwnReport && report.status !== 'Rejected' && (
+              {!isOwnReport &&
+                report.status !== 'Rejected' &&
+                (report.type === 'Found' || report.status === 'Resolved') && (
                 <button
                   type="button"
                   disabled={previewMode || report.isDemo || startingChat || !onStartDirectChat}
@@ -530,6 +577,23 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                     chat
                   </span>
                   <span>{startingChat ? 'Membuka...' : chatButtonLabel}</span>
+                </button>
+              )}
+
+              {canResolveReport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResolveReportError(null);
+                    setResolveDate(getLocalTodayIso());
+                    setShowResolveModal(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 min-h-[44px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-lg hover:opacity-90 transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    task_alt
+                  </span>
+                  <span>Barang Sudah Kembali</span>
                 </button>
               )}
 
@@ -867,6 +931,93 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                   delete
                 </span>
                 <span>{deletingReport ? 'Menghapus...' : 'Ya, Hapus'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showResolveModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-details-resolve-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !resolvingReport) setShowResolveModal(false);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <div className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  task_alt
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="report-details-resolve-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Selesaikan Kasus?
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Tandai{' '}
+                  <span className="font-semibold text-light-on-surface">
+                    {report.title} (#{report.caseCode})
+                  </span>{' '}
+                  sebagai selesai karena barang sudah kembali atau diserahkan ke pemiliknya.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="report-details-resolve-date"
+                className="font-body text-label-sm text-light-on-surface"
+              >
+                Tanggal barang kembali / serah terima
+              </label>
+              <input
+                id="report-details-resolve-date"
+                type="date"
+                value={resolveDate}
+                disabled={resolvingReport}
+                onChange={(e) => setResolveDate(e.target.value)}
+                className="rounded-md border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+            </div>
+
+            {resolveReportError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {resolveReportError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={resolvingReport}
+                onClick={() => {
+                  setResolveReportError(null);
+                  setShowResolveModal(false);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={resolvingReport}
+                onClick={() => void handleConfirmResolveReport()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  verified
+                </span>
+                <span>{resolvingReport ? 'Menyimpan...' : 'Ya, Barang Sudah Kembali'}</span>
               </button>
             </div>
           </div>

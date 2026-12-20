@@ -34,7 +34,11 @@ interface AppShellProps {
   onDismissToast?: () => void;
   onDismissNotice?: () => void;
   onDismissError?: () => void;
-  onUpdateGuestName?: (name: string) => void;
+  onUpdateDisplayName?: (name: string) => Promise<void> | void;
+  nameModalOpen?: boolean;
+  isFirstVisitNamePrompt?: boolean;
+  onOpenNameModal?: () => void;
+  onCloseNameModal?: (dismissPrompt?: boolean) => void;
   onOpenAdminLogin?: () => void;
   onNavigate: (route: AppRoute) => void;
   onSignOut: () => void;
@@ -100,7 +104,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   onDismissToast,
   onDismissNotice,
   onDismissError,
-  onUpdateGuestName,
+  onUpdateDisplayName,
+  nameModalOpen = false,
+  isFirstVisitNamePrompt = false,
+  onOpenNameModal,
+  onCloseNameModal,
   onOpenAdminLogin,
   onNavigate,
   onSignOut,
@@ -108,13 +116,51 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [guestNameDraft, setGuestNameDraft] = useState(user.displayName || 'Warga UNG');
+  const [nameDraft, setNameDraft] = useState(user.displayName || 'Warga UNG');
+  const [modalNameDraft, setModalNameDraft] = useState(
+    user.displayName && user.displayName !== 'Warga UNG' ? user.displayName : ''
+  );
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setGuestNameDraft(user.displayName || 'Warga UNG');
-  }, [user.displayName]);
+    setNameDraft(user.displayName || 'Warga UNG');
+    if (nameModalOpen) {
+      setModalNameDraft(
+        isFirstVisitNamePrompt && user.displayName === 'Warga UNG'
+          ? ''
+          : user.displayName || ''
+      );
+      setNameError(null);
+    }
+  }, [user.displayName, nameModalOpen, isFirstVisitNamePrompt]);
+
+  const submitDisplayName = async (rawValue: string, closeAfter: 'menu' | 'modal') => {
+    if (!onUpdateDisplayName || savingName) return;
+    const trimmed = rawValue.trim();
+    if (trimmed.length < 2) {
+      setNameError('Nama tampilan minimal terdiri dari 2 karakter.');
+      return;
+    }
+    setSavingName(true);
+    setNameError(null);
+    try {
+      await onUpdateDisplayName(trimmed);
+      if (closeAfter === 'menu') {
+        setMenuOpen(false);
+      } else {
+        onCloseNameModal?.(true);
+      }
+    } catch (err) {
+      setNameError(
+        err instanceof Error && err.message ? err.message : 'Gagal menyimpan nama tampilan.'
+      );
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const unreadNotifCount = notifications.filter((item) => !item.read).length;
 
@@ -457,37 +503,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                     {user.displayName}
                   </div>
                   {isGuest ? (
-                    <>
-                      <div className="font-body text-[12px] text-light-on-surface-variant">
-                        Pengguna UNG · Tanpa login
-                      </div>
-                      {onUpdateGuestName && (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            onUpdateGuestName(guestNameDraft);
-                            setMenuOpen(false);
-                          }}
-                          className="mt-1 flex items-center gap-1.5"
-                        >
-                          <input
-                            type="text"
-                            value={guestNameDraft}
-                            onChange={(e) => setGuestNameDraft(e.target.value)}
-                            maxLength={60}
-                            placeholder="Nama panggilan Anda"
-                            aria-label="Nama tampilan"
-                            className="min-w-0 flex-1 rounded-md border border-light-outline-variant/80 bg-light-surface px-2.5 py-1.5 font-body text-[12px] text-light-on-surface focus:outline-none focus:border-light-primary"
-                          />
-                          <button
-                            type="submit"
-                            className="px-2.5 py-1.5 rounded-md bg-light-primary text-light-on-primary font-body text-[12px] font-semibold whitespace-nowrap hover:bg-light-primary-container"
-                          >
-                            Simpan
-                          </button>
-                        </form>
-                      )}
-                    </>
+                    <div className="font-body text-[12px] text-light-on-surface-variant">
+                      Pengguna UNG · Tanpa login
+                    </div>
                   ) : (
                     <>
                       <div className="font-mono text-mono-sm text-light-on-surface-variant truncate">
@@ -515,10 +533,59 @@ export const AppShell: React.FC<AppShellProps> = ({
                         <div className="font-body text-[12px] text-light-on-surface-variant">
                           {user.role === 'admin'
                             ? 'Akun administrator terverifikasi'
-                            : `${affiliationLabel} UNG terverifikasi (ditetapkan sistem)`}
+                            : `${affiliationLabel} UNG terverifikasi`}
                         </div>
                       )}
                     </>
+                  )}
+                  {!previewMode && onUpdateDisplayName && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void submitDisplayName(nameDraft, 'menu');
+                      }}
+                      className="mt-1.5 flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={nameDraft}
+                          disabled={savingName}
+                          onChange={(e) => {
+                            setNameDraft(e.target.value);
+                            if (nameError) setNameError(null);
+                          }}
+                          maxLength={60}
+                          placeholder="Nama panggilan Anda"
+                          aria-label="Nama tampilan"
+                          className="min-w-0 flex-1 rounded-md border border-light-outline-variant/80 bg-light-surface px-2.5 py-1.5 font-body text-[12px] text-light-on-surface focus:outline-none focus:border-light-primary disabled:opacity-60"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingName}
+                          className="px-2.5 py-1.5 rounded-md bg-light-primary text-light-on-primary font-body text-[12px] font-semibold whitespace-nowrap hover:bg-light-primary-container disabled:opacity-60"
+                        >
+                          {savingName ? '...' : 'Simpan'}
+                        </button>
+                      </div>
+                      {nameError && menuOpen && (
+                        <span role="alert" className="font-body text-[11px] text-light-error">
+                          {nameError}
+                        </span>
+                      )}
+                      {onOpenNameModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenNameModal();
+                          }}
+                          className="self-start font-body text-[11px] font-semibold text-light-primary hover:underline"
+                        >
+                          Buka editor nama lengkap
+                        </button>
+                      )}
+                    </form>
                   )}
                 </div>
 
@@ -919,6 +986,95 @@ export const AppShell: React.FC<AppShellProps> = ({
           );
         })}
       </nav>
+      {nameModalOpen && !previewMode && onUpdateDisplayName && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="display-name-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !savingName) {
+              onCloseNameModal?.(isFirstVisitNamePrompt);
+            }
+          }}
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitDisplayName(modalNameDraft, 'modal');
+            }}
+            className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-sky-tint/50 text-light-primary flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  badge
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="display-name-modal-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  {isFirstVisitNamePrompt ? 'Buat Nama Tampilan Anda' : 'Ubah Nama Tampilan'}
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Nama ini akan muncul pada laporan, komentar, dan pesan chat Anda serta tersimpan permanen agar tidak kembali ke bawaan saat Anda login lagi.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="display-name-modal-input"
+                className="font-body text-label-sm text-light-on-surface"
+              >
+                Nama atau panggilan Anda
+              </label>
+              <input
+                id="display-name-modal-input"
+                type="text"
+                autoFocus
+                maxLength={60}
+                value={modalNameDraft}
+                disabled={savingName}
+                onChange={(e) => {
+                  setModalNameDraft(e.target.value);
+                  if (nameError) setNameError(null);
+                }}
+                placeholder="Contoh: Ahmad Fauzi"
+                className="w-full rounded-md border border-light-outline-variant bg-light-surface px-3.5 py-2.5 min-h-[44px] font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none disabled:opacity-60"
+              />
+              {nameError && (
+                <span role="alert" className="font-body text-body-sm text-light-error">
+                  {nameError}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={savingName}
+                onClick={() => onCloseNameModal?.(isFirstVisitNamePrompt)}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                {isFirstVisitNamePrompt ? 'Nanti Saja' : 'Batal'}
+              </button>
+              <button
+                type="submit"
+                disabled={savingName}
+                className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  check
+                </span>
+                <span>{savingName ? 'Menyimpan...' : 'Simpan Nama'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

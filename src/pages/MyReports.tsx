@@ -25,7 +25,16 @@ interface MyReportsProps {
   onNavigate: (route: AppRoute) => void;
   onOpenReport: (reportId: string) => void;
   onUpdateMyReport: (reportId: string, input: UpdateMyReportInput) => Promise<void>;
+  onResolveMyReport?: (reportId: string, handoverDate?: string) => Promise<void>;
   onDeleteMyReport?: (reportId: string) => Promise<void>;
+}
+
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export const MyReports: React.FC<MyReportsProps> = ({
@@ -38,6 +47,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
   onNavigate,
   onOpenReport,
   onUpdateMyReport,
+  onResolveMyReport,
   onDeleteMyReport,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -52,7 +62,11 @@ export const MyReports: React.FC<MyReportsProps> = ({
   const [pendingDelete, setPendingDelete] = useState<ReportItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
+  const [pendingResolve, setPendingResolve] = useState<ReportItem | null>(null);
+  const [resolveDate, setResolveDate] = useState<string>(() => getLocalTodayIso());
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const startEditing = (item: ReportItem) => {
     setEditingId(item.id);
@@ -100,11 +114,28 @@ export const MyReports: React.FC<MyReportsProps> = ({
       await onDeleteMyReport(pendingDelete.id);
       if (editingId === pendingDelete.id) setEditingId(null);
       setPendingDelete(null);
-      setDeleteSuccess(`Laporan "${removedLabel}" berhasil dihapus.`);
+      setActionSuccess(`Laporan "${removedLabel}" berhasil dihapus.`);
     } catch (err) {
       setDeleteError(formatReadableError(err));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleConfirmResolve = async () => {
+    if (!pendingResolve || !onResolveMyReport || previewMode) return;
+    setResolving(true);
+    setResolveError(null);
+    try {
+      const resolvedLabel = `${pendingResolve.title} (#${pendingResolve.caseCode})`;
+      await onResolveMyReport(pendingResolve.id, resolveDate || getLocalTodayIso());
+      if (editingId === pendingResolve.id) setEditingId(null);
+      setPendingResolve(null);
+      setActionSuccess(`Kasus "${resolvedLabel}" ditandai selesai — barang sudah kembali.`);
+    } catch (err) {
+      setResolveError(formatReadableError(err));
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -142,15 +173,15 @@ export const MyReports: React.FC<MyReportsProps> = ({
         </div>
       </div>
 
-      {deleteSuccess && (
+      {actionSuccess && (
         <div
           role="status"
           className="rounded-lg bg-sky-tint/40 border border-light-primary/30 px-4 py-3 flex items-center justify-between gap-3"
         >
-          <span className="font-body text-body-sm text-light-on-surface">{deleteSuccess}</span>
+          <span className="font-body text-body-sm text-light-on-surface">{actionSuccess}</span>
           <button
             type="button"
-            onClick={() => setDeleteSuccess(null)}
+            onClick={() => setActionSuccess(null)}
             className="font-body text-label-sm text-light-primary hover:underline"
           >
             Tutup
@@ -246,6 +277,10 @@ export const MyReports: React.FC<MyReportsProps> = ({
               Boolean(onDeleteMyReport) &&
               item.status !== 'Resolved' &&
               item.status !== 'Claim Submitted';
+            const canResolve =
+              Boolean(onResolveMyReport) &&
+              item.status !== 'Resolved' &&
+              item.status !== 'Rejected';
             const matchCount =
               !previewMode && allReports.length > 0
                 ? countMatchesForReport(item, allReports)
@@ -311,6 +346,29 @@ export const MyReports: React.FC<MyReportsProps> = ({
                         {item.status === 'More Information Needed' ? 'Perbarui & Kirim Ulang' : 'Ubah'}
                       </button>
                     )}
+                    {canResolve && (
+                      <button
+                        type="button"
+                        disabled={previewMode || resolving}
+                        title={
+                          previewMode
+                            ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                            : 'Tandai kasus selesai jika barang sudah kembali atau diserahkan'
+                        }
+                        onClick={() => {
+                          setResolveError(null);
+                          setActionSuccess(null);
+                          setResolveDate(getLocalTodayIso());
+                          setPendingResolve(item);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-md hover:opacity-90 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                          task_alt
+                        </span>
+                        <span>Barang Sudah Kembali</span>
+                      </button>
+                    )}
                     {canDelete && (
                       <button
                         type="button"
@@ -322,7 +380,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                         }
                         onClick={() => {
                           setDeleteError(null);
-                          setDeleteSuccess(null);
+                          setActionSuccess(null);
                           setPendingDelete(item);
                         }}
                         aria-label={`Hapus laporan ${item.title}`}
@@ -547,6 +605,96 @@ export const MyReports: React.FC<MyReportsProps> = ({
                   delete
                 </span>
                 <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingResolve && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="my-report-resolve-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !resolving) setPendingResolve(null);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <div className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  task_alt
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="my-report-resolve-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Selesaikan Kasus?
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Apakah barang pada laporan{' '}
+                  <span className="font-semibold text-light-on-surface">
+                    {pendingResolve.title} (#{pendingResolve.caseCode})
+                  </span>{' '}
+                  sudah kembali atau diserahkan ke pemiliknya?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="my-report-resolve-date"
+                className="font-body text-label-sm text-light-on-surface"
+              >
+                Tanggal barang kembali / serah terima
+              </label>
+              <input
+                id="my-report-resolve-date"
+                type="date"
+                value={resolveDate}
+                disabled={resolving}
+                onChange={(e) => setResolveDate(e.target.value)}
+                className="rounded-md border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-sm text-light-on-surface"
+              />
+              <p className="font-body text-[12px] text-light-on-surface-variant">
+                Status laporan akan diubah menjadi <strong className="text-light-on-surface">Selesai</strong> dan tercatat dalam statistik kasus selesai kampus.
+              </p>
+            </div>
+
+            {resolveError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {resolveError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={resolving}
+                onClick={() => {
+                  setResolveError(null);
+                  setPendingResolve(null);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={resolving}
+                onClick={() => void handleConfirmResolve()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md hover:bg-light-primary-container disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  verified
+                </span>
+                <span>{resolving ? 'Menyimpan...' : 'Ya, Barang Sudah Kembali'}</span>
               </button>
             </div>
           </div>

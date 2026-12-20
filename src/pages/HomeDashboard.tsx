@@ -12,6 +12,7 @@ interface HomeDashboardProps {
   announcements?: CampusAnnouncementItem[];
   loading: boolean;
   previewMode?: boolean;
+  onEditName?: () => void;
   onNavigate: (route: AppRoute) => void;
   onSearchBrowse: (keyword: string) => void;
   onOpenReport: (reportId: string, demoItem?: ReportItem) => void;
@@ -35,6 +36,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   announcements = [],
   loading,
   previewMode = false,
+  onEditName,
   onNavigate,
   onSearchBrowse,
   onOpenReport,
@@ -144,10 +146,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
       <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 shadow-[0_8px_24px_-12px_rgba(0,67,105,0.08)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div className="flex flex-col gap-2 max-w-2xl">
-          <div className="inline-flex items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-2.5">
             <span className="font-body text-label-sm text-light-primary">
               Komunitas Kampus UNG
             </span>
+            {!previewMode && onEditName && (
+              <button
+                type="button"
+                onClick={onEditName}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-light-outline-variant/70 bg-light-surface-container-low text-light-on-surface-variant hover:text-light-primary hover:border-light-primary/40 font-body text-[12px] font-semibold transition-colors"
+              >
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                  edit
+                </span>
+                <span>{user.displayName === 'Warga UNG' ? 'Atur Nama Anda' : `Nama: ${user.displayName}`}</span>
+              </button>
+            )}
           </div>
           <h1 className="font-headline text-headline-lg text-light-on-surface text-balance">
             Selamat datang kembali, {firstName}

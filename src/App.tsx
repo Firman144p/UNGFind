@@ -39,14 +39,20 @@ import {
   isPublicAccessBlockedError,
   moderateClaimAdmin,
   moderateReportAdmin,
+  resolveMyReport,
   resubmitClaimEvidence,
   submitClaim,
+  updateMyDisplayName,
   updateMyReport,
 } from './services/supabaseService';
 import {
   GuestIdentity,
+  dismissGuestNamePrompt,
   getOrCreateGuestIdentity,
+  getSavedAccountDisplayName,
   guestToUserProfile,
+  sanitizeDisplayName,
+  saveAccountDisplayName,
   updateGuestDisplayName,
 } from './utils/guestIdentity';
 import {
@@ -200,6 +206,8 @@ function AppContent() {
   const [announcements, setAnnouncements] = useState<CampusAnnouncementItem[]>([]);
   const [activeRestriction, setActiveRestriction] = useState<UserRestrictionItem | null>(null);
   const [selectedDemoReport, setSelectedDemoReport] = useState<ReportItem | null>(null);
+  const [manualNameModalOpen, setManualNameModalOpen] = useState(false);
+  const [firstVisitNameDismissedInSession, setFirstVisitNameDismissedInSession] = useState(false);
 
   const [dataLoading, setDataLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -734,7 +742,11 @@ const syncAuthUser = useCallback(
 
       setAuthStatusMsg('Memverifikasi izin akses administrator...');
       try {
-        const profile = await ensureUserProfile(sessionUser);
+        const savedAccountName = getSavedAccountDisplayName(sessionUser.id);
+        const preferredName =
+          savedAccountName ||
+          (currentGuest.hasCustomName ? currentGuest.displayName : undefined);
+        const profile = await ensureUserProfile(sessionUser, 'student', preferredName);
         if (profile.role !== 'admin') {
           const guestProfile = guestToUserProfile(currentGuest);
           setPreviewMode(false);
@@ -759,13 +771,14 @@ const syncAuthUser = useCallback(
           return;
         }
 
+        saveAccountDisplayName(profile.uid, profile.displayName);
         setPreviewMode(false);
         setFallbackPreview(false);
         setIsGuestSession(false);
         setUser(profile);
         setAuthError(null);
         setAuthStatusMsg(null);
-        setAuthNotice(`Masuk sebagai Administrator (${profile.email})`);
+        setAuthNotice(`Masuk sebagai Administrator (${profile.displayName || profile.email})`);
         setRoute((prev) =>
           wasExplicitAdminAttempt ||
           prev === 'sign-in' ||
@@ -996,12 +1009,35 @@ const syncAuthUser = useCallback(
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleUpdateGuestName = (nextName: string) => {
-    const updated = updateGuestDisplayName(nextName);
-    setGuestIdentity(updated);
+  const handleUpdateDisplayName = async (nextName: string): Promise<void> => {
+    const cleanName = sanitizeDisplayName(nextName);
+    if (cleanName.length < 2) {
+      throw new Error('Nama tampilan minimal terdiri dari 2 karakter.');
+    }
+
     if (isGuestSession) {
+      const updated = updateGuestDisplayName(cleanName);
+      setGuestIdentity(updated);
+      setFirstVisitNameDismissedInSession(true);
       setUser(guestToUserProfile(updated));
       setAuthNotice(`Nama tampilan disimpan sebagai "${updated.displayName}".`);
+      return;
+    }
+
+    const savedName = await updateMyDisplayName(user.uid, cleanName);
+    saveAccountDisplayName(user.uid, savedName);
+    const updatedGuest = updateGuestDisplayName(savedName);
+    setGuestIdentity(updatedGuest);
+    setUser((prev) => ({ ...prev, displayName: savedName }));
+    setAuthNotice(`Nama tampilan disimpan sebagai "${savedName}" dan akan tetap digunakan saat login kembali.`);
+  };
+
+  const handleCloseNameModal = (dismissPrompt = false) => {
+    setManualNameModalOpen(false);
+    if (dismissPrompt) {
+      const updated = dismissGuestNamePrompt();
+      setGuestIdentity(updated);
+      setFirstVisitNameDismissedInSession(true);
     }
   };
 
@@ -1183,6 +1219,34 @@ const syncAuthUser = useCallback(
     setReports(updater);
     setMyReports(updater);
     if (user.role === 'admin') setAdminReports(updater);
+  };
+
+  const handleResolveMyReport = async (reportId: string, handoverDate?: string) => {
+    if (previewMode || fallbackPreview) throw new Error(PREVIEW_DISABLED_REASON);
+    const resolvedDate = await resolveMyReport(
+      reportId,
+      handoverDate,
+      isGuestSession ? guestIdentity.ownerToken : undefined
+    );
+    const now = Date.now();
+    const resolverLabel = user.email || user.displayName || 'Pelapor';
+    const updater = (list: ReportItem[]) =>
+      list.map((r) =>
+        r.id === reportId
+          ? {
+              ...r,
+              status: 'Resolved' as ReportStatus,
+              handoverDate: resolvedDate,
+              resolvedByEmail: resolverLabel,
+              resolvedAtMs: now,
+              updatedAtMs: now,
+            }
+          : r
+      );
+    setReports(updater);
+    setMyReports(updater);
+    if (user.role === 'admin') setAdminReports(updater);
+    setAuthNotice('Kasus ditandai selesai — terima kasih telah mengonfirmasi pengembalian barang.');
   };
 
   const handleSubmitClaim = async (
@@ -1491,6 +1555,16 @@ const syncAuthUser = useCallback(
     (unreadRoomCounts['barang-temuan'] || 0) +
     Object.values(unreadDirectCounts).reduce((sum, count) => sum + count, 0);
 
+  const isFirstVisitNamePrompt =
+    isGuestSession &&
+    !isPreviewActive &&
+    route === 'home' &&
+    !guestIdentity.namePromptDismissed &&
+    !guestIdentity.hasCustomName &&
+    !firstVisitNameDismissedInSession;
+
+  const showNameModal = !isPreviewActive && (manualNameModalOpen || isFirstVisitNamePrompt);
+
   return (
     <AppShell
       currentRoute={route}
@@ -1517,7 +1591,11 @@ const syncAuthUser = useCallback(
       onDismissToast={() => setActiveToast(null)}
       onDismissNotice={() => setAuthNotice(null)}
       onDismissError={() => setDataError(null)}
-      onUpdateGuestName={handleUpdateGuestName}
+      onUpdateDisplayName={handleUpdateDisplayName}
+      nameModalOpen={showNameModal}
+      isFirstVisitNamePrompt={isFirstVisitNamePrompt && !manualNameModalOpen}
+      onOpenNameModal={() => setManualNameModalOpen(true)}
+      onCloseNameModal={handleCloseNameModal}
       onOpenAdminLogin={handleOpenAdminLogin}
       onNavigate={handleNavigate}
       onSignOut={handleSignOut}
@@ -1530,6 +1608,7 @@ const syncAuthUser = useCallback(
           announcements={isPreviewActive ? [] : announcements}
           loading={isPreviewActive ? false : dataLoading}
           previewMode={isPreviewActive}
+          onEditName={() => setManualNameModalOpen(true)}
           onNavigate={handleNavigate}
           onSearchBrowse={handleSearchBrowse}
           onOpenReport={handleOpenReport}
@@ -1565,6 +1644,7 @@ const syncAuthUser = useCallback(
             }}
             onReportFoundFromLost={handleReportFoundFromLost}
             onStartDirectChat={handleStartDirectChat}
+            onResolveReport={handleResolveMyReport}
             onDeleteReport={handleDeleteReport}
           />
         ) : (
@@ -1637,6 +1717,7 @@ const syncAuthUser = useCallback(
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onUpdateMyReport={handleUpdateMyReport}
+          onResolveMyReport={handleResolveMyReport}
           onDeleteMyReport={handleDeleteReport}
         />
       )}
