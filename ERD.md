@@ -5,7 +5,8 @@ Diagram Entity Relationship (ERD) resmi untuk basis data PostgreSQL (Supabase) *
 ## Versi Gambar (SVG)
 ![ERD UNG Find](/erd-ung-find.svg)
 
-> File gambar vektor tersedia langsung di **`public/erd-ung-find.svg`** (juga dapat dibuka langsung di peramban pada alamat `/erd-ung-find.svg`).
+> - **File diagrams.net / draw.io (bisa diedit penuh):** **`ERD.drawio`** — setelah di-push ke GitHub, buka langsung di **`https://app.diagrams.net/#HFirman144p%2FUNGFind%2Fmain%2FERD.drawio`**
+> - **File gambar vektor (SVG):** **`public/erd-ung-find.svg`** (bisa dibuka langsung di peramban pada alamat `/erd-ung-find.svg`).
 
 ## Versi Mermaid (GitHub / Notion / mermaid.live)
 
