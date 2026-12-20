@@ -86,6 +86,13 @@ import {
   subscribeNewLostReports,
 } from './services/chatService';
 import { playNotificationChime } from './utils/sound';
+import {
+  ThemeMode,
+  applyTheme,
+  getInitialTheme,
+  getStoredTheme,
+  transitionThemeChange,
+} from './utils/theme';
 
 const MAX_NOTIFICATIONS = 30;
 const EMPTY_ROOM_UNREAD: Record<ChatRoomId, number> = {
@@ -209,6 +216,7 @@ function AppContent() {
   const [manualNameModalOpen, setManualNameModalOpen] = useState(false);
   const [firstVisitNameDismissedInSession, setFirstVisitNameDismissedInSession] = useState(false);
   const [navDirection, setNavDirection] = useState<'neutral' | 'forward' | 'back'>('neutral');
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
 
   const [dataLoading, setDataLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -257,6 +265,34 @@ function AppContent() {
   useEffect(() => {
     routeRef.current = route;
   }, [route]);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleMediaChange = (e: MediaQueryListEvent) => {
+      if (!getStoredTheme()) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    };
+    mql.addEventListener('change', handleMediaChange);
+    return () => mql.removeEventListener('change', handleMediaChange);
+  }, []);
+
+  const handleToggleTheme = useCallback(
+    (e?: React.MouseEvent<HTMLButtonElement>) => {
+      const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+      transitionThemeChange(
+        next,
+        () => setTheme(next),
+        e?.currentTarget ?? null
+      );
+    },
+    [theme]
+  );
 
   const pushNotification = useCallback(
     (item: AppNotificationItem) => {
@@ -1527,6 +1563,8 @@ const syncAuthUser = useCallback(
         authError={authError}
         statusMessage={authStatusMsg}
         busy={authBusy}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         onModeChange={(next) => {
           setAuthError(null);
           setRoute(next);
@@ -1603,6 +1641,8 @@ const syncAuthUser = useCallback(
       onOpenNameModal={() => setManualNameModalOpen(true)}
       onCloseNameModal={handleCloseNameModal}
       onOpenAdminLogin={handleOpenAdminLogin}
+      theme={theme}
+      onToggleTheme={handleToggleTheme}
       onNavigate={handleNavigate}
       onSignOut={handleSignOut}
     >

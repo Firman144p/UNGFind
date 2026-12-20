@@ -96,7 +96,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               ann.severity === 'urgent'
                 ? 'bg-light-error-container/60 border-light-error/40 text-light-on-error-container'
                 : ann.severity === 'warning'
-                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700/60 text-amber-950 dark:text-amber-100'
                 : 'bg-sky-tint/40 border-light-primary/35 text-light-on-surface';
             const iconName =
               ann.severity === 'urgent'
@@ -136,7 +136,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   type="button"
                   onClick={() => setDismissedAnnIds((prev) => [...prev, ann.id])}
                   aria-label="Tutup pengumuman"
-                  className="p-1 rounded-full hover:bg-black/5 shrink-0"
+                  className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     close
@@ -352,7 +352,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <span aria-hidden="true" className="text-light-outline-variant font-normal">
                       ·
                     </span>
-                    <span className="font-mono text-emerald-700 tabular-nums">
+                    <span className="font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {match.score}% cocok
                     </span>
                   </div>

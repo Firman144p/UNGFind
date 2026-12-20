@@ -40,6 +40,8 @@ interface AppShellProps {
   onOpenNameModal?: () => void;
   onCloseNameModal?: (dismissPrompt?: boolean) => void;
   onOpenAdminLogin?: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: (e?: React.MouseEvent<HTMLButtonElement>) => void;
   onNavigate: (route: AppRoute) => void;
   onSignOut: () => void;
   children: React.ReactNode;
@@ -110,6 +112,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenNameModal,
   onCloseNameModal,
   onOpenAdminLogin,
+  theme = 'light',
+  onToggleTheme,
   onNavigate,
   onSignOut,
   children,
@@ -219,7 +223,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               }}
               className="flex items-center gap-2 sm:gap-2.5 shrink-0 text-left focus-visible:outline-2 focus-visible:outline-light-primary rounded-md"
             >
-              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />
+              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
               <span className="font-headline text-[17px] sm:text-headline-sm text-light-on-surface whitespace-nowrap shrink-0">
                 UNG Find
               </span>
@@ -278,6 +282,24 @@ export const AppShell: React.FC<AppShellProps> = ({
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={(e) => onToggleTheme(e)}
+                aria-label={theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
+                title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+                aria-pressed={theme === 'dark'}
+                className="w-10 h-10 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center justify-center text-light-on-surface-variant hover:text-light-primary transition-colors shrink-0 overflow-hidden"
+              >
+                <span
+                  key={theme}
+                  className="material-symbols-outlined text-[20px] animate-theme-icon-drop"
+                  aria-hidden="true"
+                >
+                  {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+                </span>
+              </button>
+            )}
             <div ref={notifRef} className="relative shrink-0">
               <button
                 type="button"

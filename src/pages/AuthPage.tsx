@@ -18,6 +18,8 @@ interface AuthPageProps {
   onChooseAnotherGoogleAccount?: () => void;
   onBackToHome?: () => void;
   onEnterPreview?: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: (e?: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 function isEmbeddedPreviewFrame(): boolean {
@@ -42,6 +44,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onChooseAnotherGoogleAccount,
   onBackToHome,
   onEnterPreview,
+  theme = 'light',
+  onToggleTheme,
 }) => {
   const isEmbeddedPreview = React.useMemo(() => isEmbeddedPreviewFrame(), []);
   const handleSelectAnotherAccount = onChooseAnotherGoogleAccount ?? onGoogleSignIn;
@@ -56,7 +60,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <header className="w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0" />
+              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
               <span className="font-headline text-headline-sm text-light-on-surface whitespace-nowrap">
                 UNG Find
               </span>
@@ -67,9 +71,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 v{APP_VERSION}
               </span>
             </div>
-            <span className="hidden sm:inline-block font-body text-body-sm text-light-on-surface-variant">
-              Universitas Negeri Gorontalo
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="hidden sm:inline-block font-body text-body-sm text-light-on-surface-variant">
+                Universitas Negeri Gorontalo
+              </span>
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={(e) => onToggleTheme(e)}
+                  aria-label={theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
+                  title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+                  aria-pressed={theme === 'dark'}
+                  className="w-10 h-10 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center justify-center text-light-on-surface-variant hover:text-light-primary transition-colors shrink-0 overflow-hidden"
+                >
+                  <span
+                    key={theme}
+                    className="material-symbols-outlined text-[20px] animate-theme-icon-drop"
+                    aria-hidden="true"
+                  >
+                    {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
@@ -178,7 +202,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       <header className="w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0" />
+            <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
             <span className="font-headline text-headline-sm text-light-on-surface whitespace-nowrap">
               UNG Find
             </span>
@@ -189,9 +213,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               v{APP_VERSION}
             </span>
           </div>
-          <span className="hidden sm:inline-block font-body text-body-sm text-light-on-surface-variant">
-            Universitas Negeri Gorontalo
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline-block font-body text-body-sm text-light-on-surface-variant">
+              Universitas Negeri Gorontalo
+            </span>
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={(e) => onToggleTheme(e)}
+                aria-label={theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
+                title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+                aria-pressed={theme === 'dark'}
+                className="w-10 h-10 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center justify-center text-light-on-surface-variant hover:text-light-primary transition-colors shrink-0 overflow-hidden"
+              >
+                <span
+                  key={theme}
+                  className="material-symbols-outlined text-[20px] animate-theme-icon-drop"
+                  aria-hidden="true"
+                >
+                  {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 

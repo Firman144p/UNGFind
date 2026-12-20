@@ -128,13 +128,13 @@ export const ReportInlineMeta: React.FC<{
 
   const statusColorClass =
     status === 'Active'
-      ? 'text-emerald-700'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : status === 'Pending Review'
-      ? 'text-amber-700'
+      ? 'text-amber-700 dark:text-amber-400'
       : status === 'More Information Needed'
       ? 'text-light-primary'
       : status === 'Claim Submitted'
-      ? 'text-sky-700'
+      ? 'text-sky-700 dark:text-sky-400'
       : status === 'Rejected'
       ? 'text-light-error'
       : 'text-light-on-surface-variant';

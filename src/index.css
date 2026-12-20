@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-brand-blue: #005B8D;
@@ -57,11 +58,52 @@
   --spacing-section: 48px;
 }
 
+.dark {
+  color-scheme: dark;
+  --color-brand-blue: #6CB8FF;
+  --color-sky-tint: #1B3554;
+  --color-light-primary: #6CB8FF;
+  --color-light-on-primary: #072338;
+  --color-light-primary-container: #8AC8FF;
+  --color-light-on-primary-container: #061D2F;
+  --color-light-secondary: #B7B3F2;
+  --color-light-on-secondary: #1E1C3D;
+  --color-light-secondary-container: #2E2C54;
+  --color-light-on-secondary-container: #DDD9FF;
+  --color-light-tertiary: #FFB77D;
+  --color-light-on-tertiary: #3F1E00;
+  --color-light-tertiary-container: #5A2E00;
+  --color-light-on-tertiary-container: #FFDCC2;
+  --color-light-error: #FF897D;
+  --color-light-on-error: #4D0002;
+  --color-light-error-container: #5C1414;
+  --color-light-on-error-container: #FFDAD6;
+  --color-light-background: #0F141C;
+  --color-light-on-background: #EFF3FA;
+  --color-light-surface: #0F141C;
+  --color-light-surface-dim: #0B0F15;
+  --color-light-surface-bright: #161D28;
+  --color-light-surface-container-lowest: #161D28;
+  --color-light-surface-container-low: #1C2533;
+  --color-light-surface-container: #222C3C;
+  --color-light-surface-container-high: #293548;
+  --color-light-surface-container-highest: #313F55;
+  --color-light-on-surface: #EFF3FA;
+  --color-light-surface-variant: #253041;
+  --color-light-on-surface-variant: #A8B3C5;
+  --color-light-outline: #7E8B9E;
+  --color-light-outline-variant: #323E52;
+  --color-light-inverse-surface: #EFF3FA;
+  --color-light-inverse-on-surface: #161D28;
+  --color-light-inverse-primary: #004369;
+}
+
 @layer base {
   body {
     background-color: var(--color-light-surface);
     color: var(--color-light-on-surface);
     font-family: var(--font-body);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 }
 
@@ -313,6 +355,85 @@
   pointer-events: none;
 }
 
+@keyframes theme-icon-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-9px) rotate(-50deg) scale(0.72);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(1.5px) rotate(8deg) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+.animate-theme-icon-drop {
+  animation: theme-icon-drop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes theme-curtain-down {
+  0% {
+    clip-path: ellipse(125% 0% at var(--theme-sweep-x, 50%) 0%);
+    transform: translateY(-8px);
+  }
+  55% {
+    clip-path: ellipse(145% 68% at var(--theme-sweep-x, 50%) 0%);
+    transform: translateY(0);
+  }
+  100% {
+    clip-path: ellipse(175% 155% at var(--theme-sweep-x, 50%) 0%);
+    transform: translateY(0);
+  }
+}
+
+html.theme-transitioning::view-transition-old(root),
+html.theme-transitioning::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-transitioning::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-transitioning::view-transition-new(root) {
+  z-index: 9999;
+  animation: theme-curtain-down 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: clip-path, transform;
+}
+
+@keyframes theme-fallback-veil {
+  0% {
+    opacity: 0.45;
+    transform: translateY(-100%);
+  }
+  45% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+html.theme-fallback-sweep body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--color-light-primary) 22%, transparent) 50%,
+    transparent 100%
+  );
+  animation: theme-fallback-veil 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   button,
   button .material-symbols-outlined,
@@ -323,11 +444,18 @@
   .animate-bubble-pulse,
   .animate-page-enter-forward,
   .animate-page-enter-back,
-  .animate-page-exit-back {
+  .animate-page-exit-back,
+  .animate-theme-icon-drop {
     transition: none !important;
     animation: none !important;
     transform: none !important;
   }
+
+  html.theme-transitioning::view-transition-new(root),
+  html.theme-fallback-sweep body::after {
+    animation: none !important;
+  }
 }
+
 
 

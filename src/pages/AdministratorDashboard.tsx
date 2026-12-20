@@ -82,7 +82,7 @@ const SEVERITY_META: Record<AnnouncementSeverity, { label: string; badgeClass: s
   },
   warning: {
     label: 'Peringatan',
-    badgeClass: 'bg-amber-100/80 text-amber-900 border-amber-300/70',
+    badgeClass: 'bg-amber-100/80 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300/70 dark:border-amber-700/60',
   },
   urgent: {
     label: 'Mendesak',
@@ -1518,7 +1518,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                               <span
                                 className={`inline-flex items-center rounded px-2 py-0.5 font-body text-[11px] font-semibold ${
                                   ann.isActive
-                                    ? 'bg-emerald-100/80 text-emerald-900'
+                                    ? 'bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200'
                                     : 'bg-light-surface-container text-light-on-surface-variant'
                                 }`}
                               >
@@ -1684,7 +1684,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
                               </span>
                             </div>
                           ) : (
-                            <span className="inline-flex items-center rounded bg-emerald-100/80 px-2 py-0.5 font-body text-[11px] font-semibold text-emerald-900">
+                            <span className="inline-flex items-center rounded bg-emerald-100/80 dark:bg-emerald-950/70 px-2 py-0.5 font-body text-[11px] font-semibold text-emerald-900 dark:text-emerald-200">
                               Aktif
                             </span>
                           )}
@@ -2192,7 +2192,7 @@ export const AdministratorDashboard: React.FC<AdministratorDashboardProps> = ({
               )}
 
               {activeClaim.pickupCodeVerifiedAtMs && (
-                <div className="inline-flex items-center gap-1.5 text-emerald-800 font-body text-body-sm font-semibold">
+                <div className="inline-flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 font-body text-body-sm font-semibold">
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     verified
                   </span>

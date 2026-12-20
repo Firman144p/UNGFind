@@ -824,7 +824,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                             <div
                               className={`rounded-lg px-2.5 py-1.5 border-l-2 text-[12px] ${
                                 isMine
-                                  ? 'bg-white/15 border-white/70 text-light-on-primary/90'
+                                  ? 'bg-white/15 dark:bg-black/15 border-white/70 dark:border-light-on-primary/50 text-light-on-primary/90'
                                   : 'bg-light-surface-container-low border-light-primary/60 text-light-on-surface-variant'
                               }`}
                             >
@@ -944,7 +944,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                     type="button"
                     onClick={() => setRoomReplyTo(null)}
                     aria-label="Batalkan balasan"
-                    className="p-0.5 rounded hover:bg-black/5 text-light-on-surface-variant"
+                    className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-light-on-surface-variant"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       close
@@ -1238,7 +1238,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                                 <div
                                   className={`rounded-lg px-2.5 py-1.5 border-l-2 text-[12px] ${
                                     isMine
-                                      ? 'bg-white/15 border-white/70 text-light-on-primary/90'
+                                      ? 'bg-white/15 dark:bg-black/15 border-white/70 dark:border-light-on-primary/50 text-light-on-primary/90'
                                       : 'bg-light-surface-container-low border-light-primary/60 text-light-on-surface-variant'
                                   }`}
                                 >
@@ -1373,7 +1373,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                         type="button"
                         onClick={() => setDirectReplyTo(null)}
                         aria-label="Batalkan balasan"
-                        className="p-0.5 rounded hover:bg-black/5 text-light-on-surface-variant"
+                        className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-light-on-surface-variant"
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                           close
