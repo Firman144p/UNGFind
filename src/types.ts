@@ -30,7 +30,7 @@ export type AppRoute =
   | 'chat-room'
   | 'admin';
 
-export const APP_VERSION = '0.1.0-alpha';
+export const APP_VERSION = '1.0.0';
 
 export const BLUEPRINT_LIMITS = {
   MAX_DISPLAY_NAME_LENGTH: 120,

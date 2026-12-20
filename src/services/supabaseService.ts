@@ -6,6 +6,7 @@ import {
   resolveStorageUrls,
   supabase,
 } from '../supabase';
+import { isSafeImageUrl } from '../components/SafeImage';
 import {
   AdminAuditLogItem,
   AnnouncementSeverity,
@@ -76,12 +77,11 @@ function mapReportRow(
   let imageUrl: string | undefined;
   if (imagePath) {
     if (
-      imagePath.startsWith('https://') ||
-      imagePath.startsWith('http://') ||
-      imagePath.startsWith('/src/assets/')
+      (imagePath.startsWith('https://') || imagePath.startsWith('/src/assets/')) &&
+      isSafeImageUrl(imagePath)
     ) {
       imageUrl = imagePath;
-    } else if (signedUrlMap[imagePath]) {
+    } else if (signedUrlMap[imagePath] && isSafeImageUrl(signedUrlMap[imagePath])) {
       imageUrl = signedUrlMap[imagePath];
     }
   }
@@ -562,7 +562,9 @@ async function removeReportPhotoIfPresent(imagePath?: string): Promise<void> {
   if (
     imagePath.startsWith('http://') ||
     imagePath.startsWith('https://') ||
-    imagePath.startsWith('/src/assets/')
+    imagePath.startsWith('/src/assets/') ||
+    imagePath.startsWith('/') ||
+    imagePath.includes('..')
   ) {
     return;
   }

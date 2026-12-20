@@ -54,7 +54,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 role="status"
                 className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap"
               >
-                {APP_VERSION}
+                v{APP_VERSION}
               </span>
             </div>
             <span className="hidden sm:inline-block font-body text-body-sm text-light-on-surface-variant">
@@ -188,7 +188,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               role="status"
               className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap"
             >
-              {APP_VERSION}
+              v{APP_VERSION}
             </span>
           </div>
           <span className="hidden sm:inline-block font-body text-body-sm text-light-on-surface-variant">

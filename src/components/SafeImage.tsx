@@ -7,6 +7,33 @@ interface SafeImageProps {
   fallbackIcon?: string;
 }
 
+export function isSafeImageUrl(value: string | undefined | null): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//') && !trimmed.includes('..');
+  }
+  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+      return true;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export const SafeImage: React.FC<SafeImageProps> = ({
   src,
   alt,
@@ -15,7 +42,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 }) => {
   const [failed, setFailed] = useState(false);
 
-  if (!src || failed) {
+  if (!isSafeImageUrl(src) || failed) {
     return (
       <div
         role="img"

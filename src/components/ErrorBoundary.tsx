@@ -23,14 +23,12 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
-      let readableMessage = this.state.message;
-      try {
-        const parsed = JSON.parse(this.state.message);
-        if (parsed && typeof parsed.error === 'string') {
-          readableMessage = `${parsed.error} (${parsed.operationType || 'operasi'} pada ${parsed.path || 'basis data'})`;
+      let readableMessage = 'Terjadi kendala saat menampilkan halaman. Silakan muat ulang aplikasi.';
+      if (this.state.message && !this.state.message.trim().startsWith('{')) {
+        const cleaned = this.state.message.replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+        if (cleaned) {
+          readableMessage = cleaned.length > 220 ? `${cleaned.slice(0, 220)}...` : cleaned;
         }
-      } catch {
-        // Pesan kesalahan bukan JSON
       }
 
       return (

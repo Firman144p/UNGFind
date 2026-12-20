@@ -139,7 +139,13 @@ function readOAuthCallbackError(): string | null {
   if (lower.includes('access_denied') || lower.includes('cancel')) {
     return 'Proses masuk Google dibatalkan. Anda dapat mencoba masuk kembali kapan saja.';
   }
-  return rawError;
+  if (lower.includes('invalid_request') || lower.includes('unauthorized_client')) {
+    return 'Permintaan masuk Google tidak valid atau belum diizinkan pada konfigurasi layanan.';
+  }
+  if (lower.includes('server_error') || lower.includes('temporarily_unavailable')) {
+    return 'Layanan masuk Google sedang mengalami gangguan sementara. Silakan coba lagi sebentar lagi.';
+  }
+  return 'Gagal menyelesaikan proses masuk Google. Silakan coba kembali.';
 }
 
 function AppContent() {

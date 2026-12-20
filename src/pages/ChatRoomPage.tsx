@@ -39,6 +39,7 @@ import {
   subscribeDirectThreads,
 } from '../services/chatService';
 import { DemoTag } from '../components/StatusPill';
+import { isSafeImageUrl } from '../components/SafeImage';
 
 interface ChatRoomPageProps {
   user: UserProfile;
@@ -402,6 +403,15 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       if (directPendingPreview) URL.revokeObjectURL(directPendingPreview);
     };
   }, [directPendingPreview]);
+
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxUrl(null);
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [lightboxUrl]);
 
   const clearRoomFile = () => {
     if (roomPendingPreview) URL.revokeObjectURL(roomPendingPreview);
@@ -800,7 +810,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                               <div className="line-clamp-2">{msg.replyToPreview}</div>
                             </div>
                           )}
-                          {msg.imageUrl && (
+                          {isSafeImageUrl(msg.imageUrl) && (
                             <button
                               type="button"
                               onClick={() => setLightboxUrl(msg.imageUrl || null)}
@@ -809,6 +819,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                               <img
                                 src={msg.imageUrl}
                                 alt="Lampiran foto chat"
+                                referrerPolicy="no-referrer"
                                 className="max-h-60 w-auto object-cover hover:opacity-95 transition-opacity"
                               />
                             </button>
@@ -1213,7 +1224,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                                   <div className="line-clamp-2">{msg.replyToPreview}</div>
                                 </div>
                               )}
-                              {msg.imageUrl && (
+                              {isSafeImageUrl(msg.imageUrl) && (
                                 <button
                                   type="button"
                                   onClick={() => setLightboxUrl(msg.imageUrl || null)}
@@ -1222,6 +1233,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                                   <img
                                     src={msg.imageUrl}
                                     alt="Lampiran foto chat langsung"
+                                    referrerPolicy="no-referrer"
                                     className="max-h-60 w-auto object-cover hover:opacity-95 transition-opacity"
                                   />
                                 </button>
@@ -1450,7 +1462,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
         </section>
       )}
 
-      {lightboxUrl && (
+      {isSafeImageUrl(lightboxUrl) && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1471,6 +1483,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
           <img
             src={lightboxUrl}
             alt="Foto chat ukuran penuh"
+            referrerPolicy="no-referrer"
             onClick={(e) => e.stopPropagation()}
             className="max-w-full max-h-[88vh] rounded-lg object-contain shadow-2xl"
           />

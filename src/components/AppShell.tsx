@@ -178,7 +178,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               role="status"
               className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap"
             >
-              {APP_VERSION}
+              v{APP_VERSION}
             </span>
           </div>
 
@@ -721,7 +721,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <footer className="w-full py-4 px-4 sm:px-6 border-t border-light-outline-variant/40 bg-light-surface-container-lowest">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-light-on-surface-variant">
           <span className="font-body text-body-sm">
-            UNG Find · <span className="font-mono text-mono-sm">{APP_VERSION}</span> · Universitas Negeri Gorontalo
+            UNG Find · Versi <span className="font-mono text-mono-sm">{APP_VERSION}</span> · Universitas Negeri Gorontalo
           </span>
           <div className="flex items-center gap-4">
             <button

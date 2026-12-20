@@ -11,7 +11,11 @@ export const SUPABASE_STORAGE_BUCKET =
 function isValidHttpUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    if (parsed.protocol === 'https:') return true;
+    return (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    );
   } catch {
     return false;
   }
@@ -107,7 +111,10 @@ export function formatReadableError(error: unknown): string {
     return raw;
   }
 
-  return raw || 'Terjadi kesalahan yang tidak terduga.';
+  const sanitized = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+  return sanitized.length > 260
+    ? `${sanitized.slice(0, 260)}...`
+    : sanitized || 'Terjadi kesalahan yang tidak terduga.';
 }
 
 export class StorageUploadError extends Error {
