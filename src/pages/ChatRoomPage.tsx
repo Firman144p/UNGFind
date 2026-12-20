@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   formatReadableError,
   isStorageConfigured,
+  resolveStorageUrls,
   uploadChatPhoto,
 } from '../supabase';
 import { SPAM_LIMITS, validateNoSpamText } from '../utils/antiSpam';
@@ -84,6 +85,114 @@ function formatChatTime(ms: number): string {
 function getAffiliationLabel(value: string): string {
   return AFFILIATION_OPTIONS.find((opt) => opt.value === value)?.label || 'Mahasiswa';
 }
+
+function validateSelectedChatPhoto(file: File): string | null {
+  const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (!allowed.includes(file.type)) {
+    return 'Format gambar tidak didukung. Pilih foto JPG, PNG, atau WebP.';
+  }
+  if (file.size > BLUEPRINT_LIMITS.MAX_SOURCE_PHOTO_BYTES) {
+    return 'Ukuran foto melebihi 5 MB. Pilih gambar yang lebih kecil.';
+  }
+  return null;
+}
+
+interface ChatBubblePhotoProps {
+  imageUrl?: string;
+  imagePath?: string;
+  alt: string;
+  isMine: boolean;
+  onOpenLightbox: (url: string) => void;
+  onImageLoad?: () => void;
+}
+
+const ChatBubblePhoto: React.FC<ChatBubblePhotoProps> = ({
+  imageUrl,
+  imagePath,
+  alt,
+  isMine,
+  onOpenLightbox,
+  onImageLoad,
+}) => {
+  const [resolvedUrl, setResolvedUrl] = useState<string | undefined>(
+    isSafeImageUrl(imageUrl) ? imageUrl : undefined
+  );
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (isSafeImageUrl(imageUrl)) {
+      setResolvedUrl(imageUrl);
+      setLoadFailed(false);
+    }
+  }, [imageUrl]);
+
+  const refreshSignedUrl = useCallback(async () => {
+    if (!imagePath || retrying) return;
+    setRetrying(true);
+    try {
+      const map = await resolveStorageUrls([imagePath]);
+      const fresh = map[imagePath];
+      if (isSafeImageUrl(fresh)) {
+        setResolvedUrl(fresh);
+        setLoadFailed(false);
+      } else {
+        setLoadFailed(true);
+      }
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setRetrying(false);
+    }
+  }, [imagePath, retrying]);
+
+  useEffect(() => {
+    if (!resolvedUrl && imagePath && !loadFailed && !retrying) {
+      void refreshSignedUrl();
+    }
+  }, [resolvedUrl, imagePath, loadFailed, retrying, refreshSignedUrl]);
+
+  if (isSafeImageUrl(resolvedUrl) && !loadFailed) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenLightbox(resolvedUrl)}
+        className="overflow-hidden rounded-lg border border-black/10 dark:border-white/15 block max-w-[260px] bg-black/5"
+      >
+        <img
+          src={resolvedUrl}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          onLoad={onImageLoad}
+          onError={() => {
+            setLoadFailed(true);
+          }}
+          className="max-h-60 w-auto max-w-full object-cover hover:opacity-95 transition-opacity"
+        />
+      </button>
+    );
+  }
+
+  if (!imagePath) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => void refreshSignedUrl()}
+      disabled={retrying}
+      className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] border transition-colors ${
+        isMine
+          ? 'bg-white/15 border-white/30 text-light-on-primary hover:bg-white/25'
+          : 'bg-light-surface-container-low border-light-outline-variant/60 text-light-on-surface-variant hover:text-light-primary'
+      }`}
+    >
+      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+        {retrying ? 'hourglass_top' : 'broken_image'}
+      </span>
+      <span>{retrying ? 'Memuat foto...' : 'Foto gagal dimuat · Ketuk untuk muat ulang'}</span>
+    </button>
+  );
+};
 
 export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
   user,
@@ -211,7 +320,21 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       activeRoom,
       (incoming) => {
         setRoomMessages((prev) => {
-          if (prev.some((item) => item.id === incoming.id)) return prev;
+          const existing = prev.find((item) => item.id === incoming.id);
+          if (existing) {
+            if (!existing.imageUrl && incoming.imageUrl) {
+              return prev.map((item) =>
+                item.id === incoming.id
+                  ? {
+                      ...item,
+                      imagePath: incoming.imagePath ?? item.imagePath,
+                      imageUrl: incoming.imageUrl,
+                    }
+                  : item
+              );
+            }
+            return prev;
+          }
           if (!roomNearBottomRef.current && incoming.senderId !== user.uid) {
             setHasNewRoomBubble(true);
           }
@@ -339,7 +462,21 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       selectedThreadId,
       (incoming) => {
         setDirectMessages((prev) => {
-          if (prev.some((m) => m.id === incoming.id)) return prev;
+          const existing = prev.find((m) => m.id === incoming.id);
+          if (existing) {
+            if (!existing.imageUrl && incoming.imageUrl) {
+              return prev.map((m) =>
+                m.id === incoming.id
+                  ? {
+                      ...m,
+                      imagePath: incoming.imagePath ?? m.imagePath,
+                      imageUrl: incoming.imageUrl,
+                    }
+                  : m
+              );
+            }
+            return prev;
+          }
           if (!directNearBottomRef.current && incoming.senderId !== user.uid) {
             setHasNewDirectBubble(true);
           }
@@ -476,9 +613,21 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
         imageUrl: uploaded?.signedUrl,
         replyTo: roomReplyTo,
       });
-      setRoomMessages((prev) =>
-        prev.some((item) => item.id === created.id) ? prev : [...prev, created]
-      );
+      setRoomMessages((prev) => {
+        const existing = prev.find((item) => item.id === created.id);
+        if (existing) {
+          return prev.map((item) =>
+            item.id === created.id
+              ? {
+                  ...item,
+                  imagePath: created.imagePath ?? item.imagePath,
+                  imageUrl: created.imageUrl ?? item.imageUrl,
+                }
+              : item
+          );
+        }
+        return [...prev, created];
+      });
       lastRoomSentRef.current = Date.now();
       setRoomDraft('');
       setRoomReplyTo(null);
@@ -537,9 +686,21 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
         imageUrl: uploaded?.signedUrl,
         replyTo: directReplyTo,
       });
-      setDirectMessages((prev) =>
-        prev.some((item) => item.id === created.id) ? prev : [...prev, created]
-      );
+      setDirectMessages((prev) => {
+        const existing = prev.find((item) => item.id === created.id);
+        if (existing) {
+          return prev.map((item) =>
+            item.id === created.id
+              ? {
+                  ...item,
+                  imagePath: created.imagePath ?? item.imagePath,
+                  imageUrl: created.imageUrl ?? item.imageUrl,
+                }
+              : item
+          );
+        }
+        return [...prev, created];
+      });
       lastDirectSentRef.current = Date.now();
       setDirectDraft('');
       setDirectReplyTo(null);
@@ -834,21 +995,23 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                               <div className="line-clamp-2">{msg.replyToPreview}</div>
                             </div>
                           )}
-                          {isSafeImageUrl(msg.imageUrl) && (
-                            <button
-                              type="button"
-                              onClick={() => setLightboxUrl(msg.imageUrl || null)}
-                              className="overflow-hidden rounded-lg border border-black/10 block max-w-[260px]"
-                            >
-                              <img
-                                src={msg.imageUrl}
-                                alt="Lampiran foto chat"
-                                referrerPolicy="no-referrer"
-                                className="max-h-60 w-auto object-cover hover:opacity-95 transition-opacity"
-                              />
-                            </button>
+                          {(isSafeImageUrl(msg.imageUrl) || Boolean(msg.imagePath)) && (
+                            <ChatBubblePhoto
+                              imageUrl={msg.imageUrl}
+                              imagePath={msg.imagePath}
+                              alt="Lampiran foto chat"
+                              isMine={isMine}
+                              onOpenLightbox={(url) => setLightboxUrl(url)}
+                              onImageLoad={() => {
+                                if (roomNearBottomRef.current) {
+                                  roomBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                                }
+                              }}
+                            />
                           )}
-                          {!(msg.imageUrl && msg.body === '📷 Foto') && <span>{msg.body}</span>}
+                          {!((isSafeImageUrl(msg.imageUrl) || Boolean(msg.imagePath)) && msg.body === '📷 Foto') && (
+                            <span>{msg.body}</span>
+                          )}
                         </div>
                         <div className="flex items-center gap-3 px-1">
                           {!previewMode && (
@@ -982,6 +1145,13 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
+                    const err = validateSelectedChatPhoto(file);
+                    if (err) {
+                      setRoomError(err);
+                      e.target.value = '';
+                      return;
+                    }
+                    setRoomError(null);
                     if (roomPendingPreview) URL.revokeObjectURL(roomPendingPreview);
                     setRoomPendingFile(file);
                     setRoomPendingPreview(URL.createObjectURL(file));
@@ -1248,21 +1418,23 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                                   <div className="line-clamp-2">{msg.replyToPreview}</div>
                                 </div>
                               )}
-                              {isSafeImageUrl(msg.imageUrl) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setLightboxUrl(msg.imageUrl || null)}
-                                  className="overflow-hidden rounded-lg border border-black/10 block max-w-[260px]"
-                                >
-                                  <img
-                                    src={msg.imageUrl}
-                                    alt="Lampiran foto chat langsung"
-                                    referrerPolicy="no-referrer"
-                                    className="max-h-60 w-auto object-cover hover:opacity-95 transition-opacity"
-                                  />
-                                </button>
+                              {(isSafeImageUrl(msg.imageUrl) || Boolean(msg.imagePath)) && (
+                                <ChatBubblePhoto
+                                  imageUrl={msg.imageUrl}
+                                  imagePath={msg.imagePath}
+                                  alt="Lampiran foto chat langsung"
+                                  isMine={isMine}
+                                  onOpenLightbox={(url) => setLightboxUrl(url)}
+                                  onImageLoad={() => {
+                                    if (directNearBottomRef.current) {
+                                      directBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                                    }
+                                  }}
+                                />
                               )}
-                              {!(msg.imageUrl && msg.body === '📷 Foto') && <span>{msg.body}</span>}
+                              {!((isSafeImageUrl(msg.imageUrl) || Boolean(msg.imagePath)) && msg.body === '📷 Foto') && (
+                                <span>{msg.body}</span>
+                              )}
                             </div>
                             <div className="flex items-center gap-3 px-1">
                               {isMine && !previewMode && (
@@ -1411,6 +1583,13 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
+                        const err = validateSelectedChatPhoto(file);
+                        if (err) {
+                          setDirectError(err);
+                          e.target.value = '';
+                          return;
+                        }
+                        setDirectError(null);
                         if (directPendingPreview) URL.revokeObjectURL(directPendingPreview);
                         setDirectPendingFile(file);
                         setDirectPendingPreview(URL.createObjectURL(file));

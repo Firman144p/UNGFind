@@ -27,11 +27,25 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'inject-canonical-og-origin',
+        transformIndexHtml(html: string): string {
+          const rawSiteUrl =
+            process.env.VITE_SITE_URL ||
+            process.env.URL ||
+            'https://ungfind.netlify.app';
+          const normalized = rawSiteUrl.replace(/\/+$/, '');
+          if (!normalized || normalized === 'https://ungfind.netlify.app') {
+            return html;
+          }
+          return html.replaceAll('https://ungfind.netlify.app', normalized);
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
+      include: ['react', 'react-dom', 'react-dom/client'],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],

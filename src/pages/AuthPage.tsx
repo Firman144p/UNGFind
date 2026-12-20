@@ -3,7 +3,6 @@ import { HERO_CAMPUS_IMAGE } from '../data/seedCatalog';
 import { SafeImage } from '../components/SafeImage';
 import { isSupabaseConfigured } from '../supabase';
 import { APP_VERSION } from '../types';
-import ungLogo from '../assets/images/logo-ung.jpg';
 
 interface AuthPageProps {
   mode: 'sign-in' | 'sign-up' | 'unsupported-account';
@@ -60,7 +59,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <header className="w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
+              <img src="/logo-ung.jpg" alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
               <span className="font-headline text-headline-sm text-light-on-surface whitespace-nowrap">
                 UNG Find
               </span>
@@ -202,7 +201,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       <header className="w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
+            <img src="/logo-ung.jpg" alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
             <span className="font-headline text-headline-sm text-light-on-surface whitespace-nowrap">
               UNG Find
             </span>

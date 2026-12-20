@@ -12,6 +12,7 @@ import {
   UserProfile,
 } from '../types';
 import { generateSafeId } from './supabaseService';
+import { isSafeImageUrl } from '../components/SafeImage';
 
 export interface ReplyQuoteInput {
   id: string;
@@ -66,6 +67,23 @@ export function isChatSchemaMissingError(err: unknown): boolean {
   );
 }
 
+function resolveChatImageUrl(
+  imagePath: string | undefined,
+  signedUrlMap: Record<string, string>
+): string | undefined {
+  if (!imagePath) return undefined;
+  if (
+    (imagePath.startsWith('https://') ||
+      imagePath.startsWith('data:image/') ||
+      imagePath.startsWith('/src/assets/')) &&
+    isSafeImageUrl(imagePath)
+  ) {
+    return imagePath;
+  }
+  const signed = signedUrlMap[imagePath];
+  return signed && isSafeImageUrl(signed) ? signed : undefined;
+}
+
 function mapChatMessageRow(
   row: Record<string, unknown>,
   signedUrlMap: Record<string, string> = {}
@@ -83,7 +101,7 @@ function mapChatMessageRow(
     senderAffiliation,
     body: String(row.body ?? ''),
     imagePath,
-    imageUrl: imagePath ? signedUrlMap[imagePath] : undefined,
+    imageUrl: resolveChatImageUrl(imagePath, signedUrlMap),
     replyToId:
       typeof row.reply_to_id === 'string' && row.reply_to_id ? row.reply_to_id : undefined,
     replyToSender:
@@ -139,7 +157,7 @@ function mapDirectMessageRow(
     senderName: String(row.sender_name ?? 'Mahasiswa UNG'),
     body: String(row.body ?? ''),
     imagePath,
-    imageUrl: imagePath ? signedUrlMap[imagePath] : undefined,
+    imageUrl: resolveChatImageUrl(imagePath, signedUrlMap),
     replyToId:
       typeof row.reply_to_id === 'string' && row.reply_to_id ? row.reply_to_id : undefined,
     replyToSender:
@@ -251,17 +269,37 @@ export async function sendChatMessage(
     .single();
 
   if (error && isMissingColumnError(error)) {
-    ({ data, error } = await client
-      .from('chat_messages')
-      .insert(basePayload)
-      .select(CHAT_COLS_BASE)
-      .single());
+    if (options?.imagePath) {
+      const imgOnlyPayload = { ...basePayload, image_path: options.imagePath };
+      ({ data, error } = await client
+        .from('chat_messages')
+        .insert(imgOnlyPayload)
+        .select(`${CHAT_COLS_BASE}, image_path`)
+        .single());
+
+      if (error && isMissingColumnError(error)) {
+        throw new Error(
+          'Kolom foto chat (image_path) belum aktif di Supabase. Jalankan migrasi supabase/migrations/0017_fix_chat_photos.sql di SQL Editor Supabase.'
+        );
+      }
+    } else {
+      ({ data, error } = await client
+        .from('chat_messages')
+        .insert(basePayload)
+        .select(CHAT_COLS_BASE)
+        .single());
+    }
   }
 
   if (error || !data) throw error || new Error('Gagal mengirim pesan.');
   const mapped = mapChatMessageRow(data as Record<string, unknown>);
-  if (options?.imageUrl && mapped.imagePath) {
-    mapped.imageUrl = options.imageUrl;
+  if (!mapped.imageUrl && mapped.imagePath) {
+    if (options?.imageUrl && isSafeImageUrl(options.imageUrl)) {
+      mapped.imageUrl = options.imageUrl;
+    } else {
+      const signedMap = await resolveStorageUrls([mapped.imagePath]);
+      mapped.imageUrl = resolveChatImageUrl(mapped.imagePath, signedMap);
+    }
   }
   return mapped;
 }
@@ -641,17 +679,37 @@ export async function sendDirectMessage(
     .single();
 
   if (error && isMissingColumnError(error)) {
-    ({ data, error } = await client
-      .from('direct_messages')
-      .insert(basePayload)
-      .select(DM_COLS_BASE)
-      .single());
+    if (options?.imagePath) {
+      const imgOnlyPayload = { ...basePayload, image_path: options.imagePath };
+      ({ data, error } = await client
+        .from('direct_messages')
+        .insert(imgOnlyPayload)
+        .select(`${DM_COLS_BASE}, image_path`)
+        .single());
+
+      if (error && isMissingColumnError(error)) {
+        throw new Error(
+          'Kolom foto chat (image_path) belum aktif di Supabase. Jalankan migrasi supabase/migrations/0017_fix_chat_photos.sql di SQL Editor Supabase.'
+        );
+      }
+    } else {
+      ({ data, error } = await client
+        .from('direct_messages')
+        .insert(basePayload)
+        .select(DM_COLS_BASE)
+        .single());
+    }
   }
 
   if (error || !data) throw error || new Error('Gagal mengirim pesan langsung.');
   const mapped = mapDirectMessageRow(data as Record<string, unknown>);
-  if (options?.imageUrl && mapped.imagePath) {
-    mapped.imageUrl = options.imageUrl;
+  if (!mapped.imageUrl && mapped.imagePath) {
+    if (options?.imageUrl && isSafeImageUrl(options.imageUrl)) {
+      mapped.imageUrl = options.imageUrl;
+    } else {
+      const signedMap = await resolveStorageUrls([mapped.imagePath]);
+      mapped.imageUrl = resolveChatImageUrl(mapped.imagePath, signedMap);
+    }
   }
   return mapped;
 }

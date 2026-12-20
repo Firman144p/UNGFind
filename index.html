@@ -3,36 +3,85 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus</title>
+    <title>UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus UNG</title>
     <link rel="icon" type="image/jpeg" href="/logo-ung.jpg" />
     <link rel="shortcut icon" type="image/jpeg" href="/logo-ung.jpg" />
     <link rel="apple-touch-icon" href="/logo-ung.jpg" />
+    <link rel="canonical" href="https://ungfind.netlify.app/" />
     <meta name="theme-color" content="#004369" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <meta name="description" content="Platform barang hilang dan ditemukan untuk mahasiswa Universitas Negeri Gorontalo." />
-    <meta property="og:title" content="UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus" />
-    <meta property="og:description" content="Platform barang hilang dan ditemukan untuk mahasiswa Universitas Negeri Gorontalo." />
+    <meta
+      name="description"
+      content="Laporkan barang hilang atau temuan di kampus Universitas Negeri Gorontalo tanpa login. Pantau klaim, chat pemilik, dan temukan barang lebih cepat."
+    />
+
+    <!-- OpenGraph / WhatsApp / Facebook Social Share Card -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/logo-ung.jpg" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:site_name" content="UNG Find" />
+    <meta property="og:url" content="https://ungfind.netlify.app/" />
+    <meta
+      property="og:title"
+      content="UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus UNG"
+    />
+    <meta
+      property="og:description"
+      content="Laporkan barang hilang atau temuan di kampus Universitas Negeri Gorontalo tanpa login. Pantau klaim, chat pemilik, dan temukan barang lebih cepat."
+    />
+    <meta property="og:image" content="https://ungfind.netlify.app/og-share.jpg" />
+    <meta property="og:image:secure_url" content="https://ungfind.netlify.app/og-share.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Logo Universitas Negeri Gorontalo dan UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus"
+    />
+
+    <!-- Twitter / X Social Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="/logo-ung.jpg" />
+    <meta
+      name="twitter:title"
+      content="UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus UNG"
+    />
+    <meta
+      name="twitter:description"
+      content="Laporkan barang hilang atau temuan di kampus Universitas Negeri Gorontalo tanpa login. Pantau klaim, chat pemilik, dan temukan barang lebih cepat."
+    />
+    <meta name="twitter:image" content="https://ungfind.netlify.app/og-share.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Logo Universitas Negeri Gorontalo dan UNG Find — Layanan Barang Hilang &amp; Ditemukan Kampus"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "UNG Find",
+        "url": "https://ungfind.netlify.app/",
+        "image": "https://ungfind.netlify.app/og-share.jpg",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "All",
+        "inLanguage": "id",
+        "description": "Laporkan barang hilang atau temuan di kampus Universitas Negeri Gorontalo tanpa login. Pantau klaim, chat pemilik, dan temukan barang lebih cepat.",
+        "publisher": {
+          "@type": "EducationalOrganization",
+          "name": "Universitas Negeri Gorontalo"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "IDR"
+        }
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Source+Code+Pro:wght@500&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('ungfind_theme');
-          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var dark = saved === 'dark' || (!saved && prefersDark);
-          document.documentElement.classList.toggle('dark', dark);
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', dark ? '#0F141C' : '#004369');
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="bg-light-surface text-light-on-surface font-body antialiased">
     <div id="root"></div>

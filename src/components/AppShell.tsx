@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import ungLogo from '../assets/images/logo-ung.jpg';
 import {
   AFFILIATION_OPTIONS,
   APP_VERSION,
@@ -223,7 +222,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               }}
               className="flex items-center gap-2 sm:gap-2.5 shrink-0 text-left focus-visible:outline-2 focus-visible:outline-light-primary rounded-md"
             >
-              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
+              <img src="/logo-ung.jpg" alt="Universitas Negeri Gorontalo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 rounded-md dark:bg-white/95 dark:p-0.5" />
               <span className="font-headline text-[17px] sm:text-headline-sm text-light-on-surface whitespace-nowrap shrink-0">
                 UNG Find
               </span>

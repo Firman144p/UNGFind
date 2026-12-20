@@ -129,8 +129,21 @@ export interface UploadedPhotoResult {
   signedUrl?: string;
 }
 
+function normalizeStorageUrl(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/') && supabaseUrl) {
+    return `${supabaseUrl.replace(/\/+$/, '')}${trimmed}`;
+  }
+  return undefined;
+}
+
 async function compressPhoto(file: File): Promise<Blob> {
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   if (!allowedTypes.includes(file.type)) {
     throw new StorageUploadError('Format gambar tidak didukung. Pilih foto JPG, PNG, atau WebP.');
   }
@@ -171,6 +184,23 @@ async function compressPhoto(file: File): Promise<Blob> {
   }
 }
 
+async function createSignedUrlWithRetry(path: string): Promise<string | undefined> {
+  if (!supabase) return undefined;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await supabase.storage
+      .from(SUPABASE_STORAGE_BUCKET)
+      .createSignedUrl(path, 3600);
+    const normalized = normalizeStorageUrl(data?.signedUrl);
+    if (!error && normalized) {
+      return normalized;
+    }
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  return undefined;
+}
+
 export async function uploadReportPhoto(
   file: File,
   userId: string,
@@ -183,7 +213,12 @@ export async function uploadReportPhoto(
   }
 
   const compressed = await compressPhoto(file);
-  const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '')}.webp`;
+  const safeBaseName =
+    file.name
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 64) || 'foto';
+  const cleanFileName = `${Date.now()}-${safeBaseName}.webp`;
   const objectPath = `reports/${userId}/${reportId}/${cleanFileName}`;
 
   const uploadTask = async (): Promise<UploadedPhotoResult> => {
@@ -202,13 +237,11 @@ export async function uploadReportPhoto(
       );
     }
 
-    const { data: signed } = await supabase.storage
-      .from(SUPABASE_STORAGE_BUCKET)
-      .createSignedUrl(data.path, 3600);
+    const signedUrl = await createSignedUrlWithRetry(data.path);
 
     return {
       path: data.path,
-      signedUrl: signed?.signedUrl,
+      signedUrl,
     };
   };
 
@@ -238,7 +271,12 @@ export async function uploadChatPhoto(
 
   const safeScope = scope.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'general';
   const compressed = await compressPhoto(file);
-  const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '')}.webp`;
+  const safeBaseName =
+    file.name
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 64) || 'foto';
+  const cleanFileName = `${Date.now()}-${safeBaseName}.webp`;
   const objectPath = `chat/${safeScope}/${userId}/${cleanFileName}`;
 
   const uploadTask = async (): Promise<UploadedPhotoResult> => {
@@ -257,13 +295,16 @@ export async function uploadChatPhoto(
       );
     }
 
-    const { data: signed } = await supabase.storage
-      .from(SUPABASE_STORAGE_BUCKET)
-      .createSignedUrl(data.path, 3600);
+    const signedUrl = await createSignedUrlWithRetry(data.path);
+    if (!signedUrl) {
+      throw new StorageUploadError(
+        'Foto terunggah tetapi tautan gambar tidak dapat dibuat. Pastikan migrasi kebijakan baca Storage (0017_fix_chat_photos.sql) sudah dijalankan di Supabase.'
+      );
+    }
 
     return {
       path: data.path,
-      signedUrl: signed?.signedUrl,
+      signedUrl,
     };
   };
 
@@ -288,6 +329,7 @@ export async function resolveStorageUrls(paths: string[]): Promise<Record<string
           Boolean(p) &&
           !p.startsWith('http://') &&
           !p.startsWith('https://') &&
+          !p.startsWith('data:image/') &&
           !p.startsWith('/src/assets/')
       )
     )
@@ -295,22 +337,40 @@ export async function resolveStorageUrls(paths: string[]): Promise<Record<string
 
   if (uniquePaths.length === 0) return {};
 
+  const resolved: Record<string, string> = {};
+
   try {
-    const { data, error } = await supabase.storage
+    const { data } = await supabase.storage
       .from(SUPABASE_STORAGE_BUCKET)
       .createSignedUrls(uniquePaths, 3600);
 
-    if (error || !data) return {};
-
-    const resolved: Record<string, string> = {};
-    for (const item of data) {
-      if (item.path && item.signedUrl) {
-        resolved[item.path] = item.signedUrl;
+    if (Array.isArray(data)) {
+      for (const item of data) {
+        const normalized = normalizeStorageUrl(item.signedUrl);
+        if (item.path && normalized) {
+          resolved[item.path] = normalized;
+        }
       }
     }
-    return resolved;
   } catch {
-    return {};
+    // Fallback to individual signing below
   }
+
+  const missingPaths = uniquePaths.filter((p) => !resolved[p]);
+  if (missingPaths.length > 0) {
+    const results = await Promise.allSettled(
+      missingPaths.map(async (path) => ({
+        path,
+        signedUrl: await createSignedUrlWithRetry(path),
+      }))
+    );
+    for (const res of results) {
+      if (res.status === 'fulfilled' && res.value.signedUrl) {
+        resolved[res.value.path] = res.value.signedUrl;
+      }
+    }
+  }
+
+  return resolved;
 }
 
