@@ -36,12 +36,19 @@ import {
   fetchMyReports,
   fetchPublicReports,
   fetchReportPrivateDetails,
+  isPublicAccessBlockedError,
   moderateClaimAdmin,
   moderateReportAdmin,
   resubmitClaimEvidence,
   submitClaim,
   updateMyReport,
 } from './services/supabaseService';
+import {
+  GuestIdentity,
+  getOrCreateGuestIdentity,
+  guestToUserProfile,
+  updateGuestDisplayName,
+} from './utils/guestIdentity';
 import {
   AdminAuditLogItem,
   AppNotificationItem,
@@ -147,10 +154,17 @@ function readOAuthCallbackError(): string | null {
 }
 
 function AppContent() {
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [guestIdentity, setGuestIdentity] = useState<GuestIdentity>(() =>
+    getOrCreateGuestIdentity()
+  );
+  const [authReady, setAuthReady] = useState(true);
+  const [user, setUser] = useState<UserProfile>(() =>
+    guestToUserProfile(getOrCreateGuestIdentity())
+  );
+  const [isGuestSession, setIsGuestSession] = useState(true);
+  const [fallbackPreview, setFallbackPreview] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
-  const [route, setRoute] = useState<AppRoute>('sign-in');
+  const [route, setRoute] = useState<AppRoute>('home');
   const [unsupportedEmail, setUnsupportedEmail] = useState<string | undefined>(undefined);
   const [authError, setAuthError] = useState<string | null>(() => readOAuthCallbackError());
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
@@ -171,6 +185,7 @@ function AppContent() {
   const [dataLoading, setDataLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [prefillLostReport, setPrefillLostReport] = useState<ReportItem | null>(null);
   const [browseKeyword, setBrowseKeyword] = useState('');
   const [chatInitialTab, setChatInitialTab] = useState<'rooms' | 'direct'>('rooms');
   const [chatInitialRoom, setChatInitialRoom] = useState<ChatRoomId>('umum');
@@ -261,9 +276,9 @@ function AppContent() {
     [user, browserNotifEnabled, notifSoundEnabled]
   );
 
-  // Load saved notifications for signed-in user
+  // Load saved notifications for current user / guest device
   useEffect(() => {
-    if (!user || previewMode) {
+    if (!user || previewMode || fallbackPreview) {
       setNotifications([]);
       setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
       setUnreadDirectCounts({});
@@ -286,11 +301,11 @@ function AppContent() {
     }
     setUnreadRoomCounts(roomCounts);
     setUnreadDirectCounts(dmCounts);
-  }, [user, previewMode]);
+  }, [user, previewMode, fallbackPreview]);
 
   // Global Supabase Realtime subscriptions for incoming chats & new lost reports
   useEffect(() => {
-    if (!user || previewMode) return;
+    if (!user || previewMode || fallbackPreview || !isSupabaseConfigured) return;
 
     const roomLabels = new Map(CHAT_ROOMS.map((r) => [r.id, r.label]));
 
@@ -399,7 +414,7 @@ function AppContent() {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (bellTimerRef.current) window.clearTimeout(bellTimerRef.current);
     };
-  }, [user, previewMode, pushNotification]);
+  }, [user, previewMode, fallbackPreview, pushNotification]);
 
   const handleChatViewChange = useCallback(
     (view: { tab: 'rooms' | 'direct'; roomId: ChatRoomId; threadId: string | null }) => {
@@ -546,58 +561,91 @@ function AppContent() {
     }
   };
 
-  const loadLiveUserData = useCallback(async (profile: UserProfile) => {
-    setDataLoading(true);
-    setDataError(null);
-    try {
-      const [pubReports, userReports, userClaims, activeAnns, restriction] = await Promise.all([
-        fetchPublicReports(),
-        fetchMyReports(profile.uid),
-        fetchMyClaims(profile.uid),
-        fetchActiveAnnouncements().catch(() => [] as CampusAnnouncementItem[]),
-        fetchMyActiveRestriction(profile.uid).catch(() => null),
-      ]);
+  const loadLiveUserData = useCallback(
+    async (profile: UserProfile, asGuest = true, ownerToken?: string) => {
+      setDataLoading(true);
+      setDataError(null);
+      try {
+        const [pubReports, userReports, userClaims, activeAnns, restriction] =
+          await Promise.all([
+            fetchPublicReports(),
+            fetchMyReports(profile.uid, asGuest ? ownerToken : undefined),
+            fetchMyClaims(profile.uid, asGuest ? ownerToken : undefined),
+            fetchActiveAnnouncements().catch(() => [] as CampusAnnouncementItem[]),
+            asGuest
+              ? Promise.resolve(null)
+              : fetchMyActiveRestriction(profile.uid).catch(() => null),
+          ]);
 
-      const byId = new Map<string, ReportItem>();
-      for (const r of pubReports) byId.set(r.id, r);
-      for (const r of userReports) {
-        if (!byId.has(r.id)) byId.set(r.id, r);
+        setFallbackPreview(false);
+        const byId = new Map<string, ReportItem>();
+        for (const r of pubReports) byId.set(r.id, r);
+        for (const r of userReports) {
+          if (!byId.has(r.id)) byId.set(r.id, r);
+        }
+
+        setReports(Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs));
+        setMyReports(userReports);
+        setClaims(userClaims);
+        setAnnouncements(activeAnns);
+        setActiveRestriction(restriction);
+
+        if (!asGuest && profile.role === 'admin') {
+          const [allReps, allClms, logs] = await Promise.all([
+            fetchAllReportsAdmin(),
+            fetchAllClaimsAdmin(),
+            fetchAdminAuditLogsAdmin().catch(() => [] as AdminAuditLogItem[]),
+          ]);
+          setAdminReports(allReps);
+          setAdminClaims(allClms);
+          setAdminAuditLogs(logs);
+        } else {
+          setAdminReports([]);
+          setAdminClaims([]);
+          setAdminAuditLogs([]);
+        }
+      } catch (err) {
+        if (asGuest && isPublicAccessBlockedError(err)) {
+          setFallbackPreview(true);
+          setReports(PREVIEW_REPORTS);
+          setMyReports([]);
+          setClaims([]);
+          setAnnouncements([]);
+          setDataError(null);
+          setAuthNotice(
+            'Menampilkan data contoh sementara. Jalankan migrasi supabase/migrations/0013_public_no_login_access.sql di SQL Editor Supabase agar laporan dan chat tanpa login tersimpan permanen.'
+          );
+        } else {
+          setDataError(formatReadableError(err));
+        }
+      } finally {
+        setDataLoading(false);
       }
+    },
+    []
+  );
 
-      setReports(Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs));
-      setMyReports(userReports);
-      setClaims(userClaims);
-      setAnnouncements(activeAnns);
-      setActiveRestriction(restriction);
-
-      if (profile.role === 'admin') {
-        const [allReps, allClms, logs] = await Promise.all([
-          fetchAllReportsAdmin(),
-          fetchAllClaimsAdmin(),
-          fetchAdminAuditLogsAdmin().catch(() => [] as AdminAuditLogItem[]),
-        ]);
-        setAdminReports(allReps);
-        setAdminClaims(allClms);
-        setAdminAuditLogs(logs);
-      } else {
-        setAdminReports([]);
-        setAdminClaims([]);
-        setAdminAuditLogs([]);
-      }
-    } catch (err) {
-      setDataError(formatReadableError(err));
-    } finally {
-      setDataLoading(false);
-    }
-  }, []);
+  const guestIdentityRef = useRef<GuestIdentity>(guestIdentity);
+  useEffect(() => {
+    guestIdentityRef.current = guestIdentity;
+  }, [guestIdentity]);
 
   const syncAuthUser = useCallback(
     async (sessionUser: User | null) => {
+      const currentGuest = guestIdentityRef.current;
+
       if (!sessionUser) {
-        setUser(null);
+        const guestProfile = guestToUserProfile(currentGuest);
+        setIsGuestSession(true);
+        setUser(guestProfile);
+        setAdminReports([]);
+        setAdminClaims([]);
+        setAdminAuditLogs([]);
+        setActiveRestriction(null);
         setAuthBusy(false);
         setAuthStatusMsg(null);
         setAuthReady(true);
+        await loadLiveUserData(guestProfile, true, currentGuest.ownerToken);
         return;
       }
 
@@ -610,7 +658,9 @@ function AppContent() {
       if (!allowed) {
         setPreviewMode(false);
         setUnsupportedEmail(email || undefined);
-        setUser(null);
+        const guestProfile = guestToUserProfile(currentGuest);
+        setIsGuestSession(true);
+        setUser(guestProfile);
         setAuthNotice(null);
         setAuthStatusMsg(null);
         setAuthError(null);
@@ -624,10 +674,12 @@ function AppContent() {
         return;
       }
 
-      setAuthStatusMsg('Memverifikasi profil UNG dan izin akses...');
+      setAuthStatusMsg('Memverifikasi izin akses administrator...');
       try {
         const profile = await ensureUserProfile(sessionUser);
         setPreviewMode(false);
+        setFallbackPreview(false);
+        setIsGuestSession(false);
         setUser(profile);
         setAuthError(null);
         setAuthStatusMsg(null);
@@ -643,7 +695,7 @@ function AppContent() {
               : 'home'
             : prev
         );
-        await loadLiveUserData(profile);
+        await loadLiveUserData(profile, false);
       } catch (err) {
         setAuthError(formatReadableError(err));
         setAuthStatusMsg(null);
@@ -657,6 +709,8 @@ function AppContent() {
 
   useEffect(() => {
     if (!supabase || !isSupabaseConfigured) {
+      setFallbackPreview(true);
+      setReports(PREVIEW_REPORTS);
       setAuthReady(true);
       return;
     }
@@ -667,28 +721,36 @@ function AppContent() {
       .then(({ data, error }) => {
         if (!mounted) return;
         if (error) {
-          setAuthError(formatReadableError(error));
+          const currentGuest = guestIdentityRef.current;
+          const guestProfile = guestToUserProfile(currentGuest);
+          setIsGuestSession(true);
+          setUser(guestProfile);
+          void loadLiveUserData(guestProfile, true, currentGuest.ownerToken);
           setAuthReady(true);
           return;
         }
-        syncAuthUser(data.session?.user ?? null);
+        void syncAuthUser(data.session?.user ?? null);
       })
-      .catch((err) => {
+      .catch(() => {
         if (!mounted) return;
-        setAuthError(formatReadableError(err));
+        const currentGuest = guestIdentityRef.current;
+        const guestProfile = guestToUserProfile(currentGuest);
+        setIsGuestSession(true);
+        setUser(guestProfile);
+        void loadLiveUserData(guestProfile, true, currentGuest.ownerToken);
         setAuthReady(true);
       });
 
     const { data: subscriptionData } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
-      syncAuthUser(session?.user ?? null);
+      void syncAuthUser(session?.user ?? null);
     });
 
     return () => {
       mounted = false;
       subscriptionData.subscription.unsubscribe();
     };
-  }, [syncAuthUser]);
+  }, [syncAuthUser, loadLiveUserData]);
 
   const handleGoogleSignIn = async () => {
     if (!supabase || !isSupabaseConfigured) {
@@ -740,7 +802,7 @@ function AppContent() {
   };
 
   const handleEnterPreview = () => {
-    if (!isPreviewModeAvailable || user) return;
+    if (!isPreviewModeAvailable) return;
     setAuthError(null);
     setAuthStatusMsg(null);
     setAuthNotice(null);
@@ -752,6 +814,26 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleUpdateGuestName = (nextName: string) => {
+    const updated = updateGuestDisplayName(nextName);
+    setGuestIdentity(updated);
+    if (isGuestSession) {
+      setUser(guestToUserProfile(updated));
+      setAuthNotice(`Nama tampilan disimpan sebagai "${updated.displayName}".`);
+    }
+  };
+
+  const handleOpenAdminLogin = () => {
+    setAuthError(null);
+    setAuthStatusMsg(null);
+    if (user.role === 'admin') {
+      setRoute('admin');
+    } else {
+      setRoute('sign-in');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSignOut = async () => {
     if (previewMode) {
       setPreviewMode(false);
@@ -760,39 +842,43 @@ function AppContent() {
       setBrowseKeyword('');
       setAuthNotice(null);
       setDataError(null);
-      setRoute('sign-in');
+      setRoute('home');
       return;
     }
     if (supabase) {
       await supabase.auth.signOut();
     }
-    setUser(null);
-    setReports([]);
-    setMyReports([]);
-    setClaims([]);
+    const guestProfile = guestToUserProfile(guestIdentity);
+    setIsGuestSession(true);
+    setUser(guestProfile);
     setAdminReports([]);
     setAdminClaims([]);
     setAdminAuditLogs([]);
-    setAnnouncements([]);
     setActiveRestriction(null);
     setSelectedDemoReport(null);
-    setAuthNotice(null);
+    setAuthNotice('Anda kembali ke mode pengguna tanpa login.');
     setDataError(null);
     setNotifications([]);
     setActiveToast(null);
     setUnreadRoomCounts(EMPTY_ROOM_UNREAD);
     setUnreadDirectCounts({});
     seenEventIdsRef.current.clear();
-    setRoute('sign-in');
+    setRoute('home');
+    if (isSupabaseConfigured) {
+      void loadLiveUserData(guestProfile, true, guestIdentity.ownerToken);
+    }
   };
 
   const handleNavigate = (nextRoute: AppRoute) => {
+    if (nextRoute === 'admin' && user.role !== 'admin') {
+      handleOpenAdminLogin();
+      return;
+    }
     if (
-      previewMode &&
+      (previewMode || fallbackPreview) &&
       (nextRoute === 'report-lost' ||
         nextRoute === 'report-found' ||
-        nextRoute === 'submit-claim' ||
-        nextRoute === 'admin')
+        nextRoute === 'submit-claim')
     ) {
       return;
     }
@@ -801,6 +887,9 @@ function AppContent() {
     }
     if (nextRoute !== 'report-details') {
       setSelectedDemoReport(null);
+    }
+    if (nextRoute !== 'report-found') {
+      setPrefillLostReport(null);
     }
     if (nextRoute === 'chat-room') {
       const roomUnreadSum =
@@ -839,6 +928,12 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleReportFoundFromLost = (lostReport: ReportItem) => {
+    setPrefillLostReport(lostReport);
+    setRoute('report-found');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSearchBrowse = (keyword: string) => {
     setBrowseKeyword(keyword);
     setRoute('browse');
@@ -847,18 +942,21 @@ function AppContent() {
 
   const handleLoadPrivateDetails = useCallback(
     async (reportId: string): Promise<ReportPrivateDetails | null> => {
-      if (previewMode) return null;
+      if (previewMode || fallbackPreview || isGuestSession) return null;
       return fetchReportPrivateDetails(reportId);
     },
-    [previewMode]
+    [previewMode, fallbackPreview, isGuestSession]
   );
 
   const handleCreateReport = async (input: CreateReportInput): Promise<ReportItem> => {
-    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
-    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
+    if (previewMode || fallbackPreview) throw new Error(PREVIEW_DISABLED_REASON);
     setSubmitting(true);
     try {
-      const created = await createReport(input, user);
+      const created = await createReport(
+        input,
+        user,
+        isGuestSession ? guestIdentity.ownerToken : undefined
+      );
       setReports((prev) => [created, ...prev]);
       setMyReports((prev) => [created, ...prev]);
       if (user.role === 'admin') {
@@ -871,8 +969,12 @@ function AppContent() {
   };
 
   const handleUpdateMyReport = async (reportId: string, input: UpdateMyReportInput) => {
-    if (previewMode || !user) return;
-    const nextStatus = await updateMyReport(reportId, input);
+    if (previewMode || fallbackPreview) return;
+    const nextStatus = await updateMyReport(
+      reportId,
+      input,
+      isGuestSession ? guestIdentity.ownerToken : undefined
+    );
     const updater = (list: ReportItem[]) =>
       list.map((r) =>
         r.id === reportId
@@ -899,11 +1001,16 @@ function AppContent() {
     evidence: string,
     lastSeenContext: string
   ): Promise<ClaimItem> => {
-    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
-    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
+    if (previewMode || fallbackPreview) throw new Error(PREVIEW_DISABLED_REASON);
     setSubmitting(true);
     try {
-      const created = await submitClaim(report, evidence, lastSeenContext, user);
+      const created = await submitClaim(
+        report,
+        evidence,
+        lastSeenContext,
+        user,
+        isGuestSession ? guestIdentity.ownerToken : undefined
+      );
       setClaims((prev) => [created, ...prev]);
       if (user.role === 'admin') {
         setAdminClaims((prev) => [created, ...prev]);
@@ -919,8 +1026,13 @@ function AppContent() {
     evidence: string,
     lastSeenContext: string
   ) => {
-    if (previewMode || !user) return;
-    await resubmitClaimEvidence(claimId, evidence, lastSeenContext);
+    if (previewMode || fallbackPreview) return;
+    await resubmitClaimEvidence(
+      claimId,
+      evidence,
+      lastSeenContext,
+      isGuestSession ? guestIdentity.ownerToken : undefined
+    );
     const updater = (list: ClaimItem[]) =>
       list.map((c) =>
         c.id === claimId
@@ -1066,8 +1178,7 @@ function AppContent() {
   };
 
   const handleDeleteReport = async (reportId: string) => {
-    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
-    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
+    if (previewMode || fallbackPreview) throw new Error(PREVIEW_DISABLED_REASON);
     const target =
       myReports.find((r) => r.id === reportId) ||
       reports.find((r) => r.id === reportId) ||
@@ -1078,7 +1189,11 @@ function AppContent() {
       fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
       return;
     }
-    await deleteMyReport(reportId, target?.imagePath);
+    await deleteMyReport(
+      reportId,
+      target?.imagePath,
+      isGuestSession ? guestIdentity.ownerToken : undefined
+    );
     removeReportFromState(reportId);
   };
 
@@ -1134,11 +1249,12 @@ function AppContent() {
     );
   }
 
-  const isPreviewActive = isPreviewModeAvailable && previewMode && !user;
-  const activeUser = isPreviewActive ? PREVIEW_USER : user;
+  const isPreviewActive =
+    (isPreviewModeAvailable && previewMode && isGuestSession) || fallbackPreview;
+  const activeUser =
+    previewMode && isGuestSession && !fallbackPreview ? PREVIEW_USER : user;
 
   if (
-    !activeUser ||
     route === 'sign-in' ||
     route === 'sign-up' ||
     route === 'unsupported-account'
@@ -1158,6 +1274,11 @@ function AppContent() {
         }}
         onGoogleSignIn={handleGoogleSignIn}
         onChooseAnotherGoogleAccount={handleChooseAnotherGoogleAccount}
+        onBackToHome={() => {
+          setAuthError(null);
+          setAuthStatusMsg(null);
+          setRoute('home');
+        }}
         onEnterPreview={isPreviewModeAvailable ? handleEnterPreview : undefined}
       />
     );
@@ -1182,7 +1303,8 @@ function AppContent() {
     <AppShell
       currentRoute={route}
       user={activeUser}
-      authNotice={isPreviewActive ? null : authNotice}
+      isGuest={isGuestSession}
+      authNotice={authNotice}
       dataError={isPreviewActive ? null : dataError}
       activeRestriction={isPreviewActive ? null : activeRestriction}
       previewMode={isPreviewActive}
@@ -1202,6 +1324,8 @@ function AppContent() {
       onDismissToast={() => setActiveToast(null)}
       onDismissNotice={() => setAuthNotice(null)}
       onDismissError={() => setDataError(null)}
+      onUpdateGuestName={handleUpdateGuestName}
+      onOpenAdminLogin={handleOpenAdminLogin}
       onNavigate={handleNavigate}
       onSignOut={handleSignOut}
     >
@@ -1246,6 +1370,7 @@ function AppContent() {
               setRoute('submit-claim');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onReportFoundFromLost={handleReportFoundFromLost}
             onStartDirectChat={handleStartDirectChat}
             onDeleteReport={handleDeleteReport}
           />
@@ -1267,6 +1392,7 @@ function AppContent() {
 
       {!isPreviewActive && route === 'report-lost' && (
         <ReportItemWizard
+          key="lost-new"
           mode="Lost"
           user={activeUser}
           submitting={submitting}
@@ -1277,9 +1403,12 @@ function AppContent() {
 
       {!isPreviewActive && route === 'report-found' && (
         <ReportItemWizard
+          key={prefillLostReport ? `found-${prefillLostReport.id}` : 'found-new'}
           mode="Found"
           user={activeUser}
           submitting={submitting}
+          prefillFromReport={prefillLostReport}
+          onClearPrefill={() => setPrefillLostReport(null)}
           onNavigate={handleNavigate}
           onSubmitReport={handleCreateReport}
         />
@@ -1302,7 +1431,16 @@ function AppContent() {
           loading={isPreviewActive ? false : dataLoading}
           error={isPreviewActive ? null : dataError}
           previewMode={isPreviewActive}
-          onRetry={isPreviewActive ? undefined : () => loadLiveUserData(activeUser)}
+          onRetry={
+            isPreviewActive
+              ? undefined
+              : () =>
+                  loadLiveUserData(
+                    activeUser,
+                    isGuestSession,
+                    isGuestSession ? guestIdentity.ownerToken : undefined
+                  )
+          }
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onUpdateMyReport={handleUpdateMyReport}
@@ -1316,7 +1454,16 @@ function AppContent() {
           loading={isPreviewActive ? false : dataLoading}
           error={isPreviewActive ? null : dataError}
           previewMode={isPreviewActive}
-          onRetry={isPreviewActive ? undefined : () => loadLiveUserData(activeUser)}
+          onRetry={
+            isPreviewActive
+              ? undefined
+              : () =>
+                  loadLiveUserData(
+                    activeUser,
+                    isGuestSession,
+                    isGuestSession ? guestIdentity.ownerToken : undefined
+                  )
+          }
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onResubmitEvidence={handleResubmitEvidence}

@@ -4,6 +4,7 @@ import {
   isStorageConfigured,
   uploadChatPhoto,
 } from '../supabase';
+import { SPAM_LIMITS, validateNoSpamText } from '../utils/antiSpam';
 import {
   AFFILIATION_OPTIONS,
   AppRoute,
@@ -447,9 +448,21 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
     }, 2200);
   };
 
+  const lastRoomSentRef = useRef<number>(0);
+  const lastDirectSentRef = useRef<number>(0);
+
   const handleSendRoomMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (previewMode || sendingRoom || (!roomDraft.trim() && !roomPendingFile)) return;
+    const spamError = validateNoSpamText(roomDraft, 'Pesan');
+    if (spamError) {
+      setRoomError(spamError);
+      return;
+    }
+    if (Date.now() - lastRoomSentRef.current < SPAM_LIMITS.MIN_CHAT_INTERVAL_MS) {
+      setRoomError('Anda mengirim pesan terlalu cepat. Mohon tunggu sebentar.');
+      return;
+    }
     setSendingRoom(true);
     setRoomError(null);
     roomTypingRef.current?.notifyTyping(false);
@@ -466,6 +479,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       setRoomMessages((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created]
       );
+      lastRoomSentRef.current = Date.now();
       setRoomDraft('');
       setRoomReplyTo(null);
       clearRoomFile();
@@ -501,6 +515,15 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
     ) {
       return;
     }
+    const spamError = validateNoSpamText(directDraft, 'Pesan');
+    if (spamError) {
+      setDirectError(spamError);
+      return;
+    }
+    if (Date.now() - lastDirectSentRef.current < SPAM_LIMITS.MIN_CHAT_INTERVAL_MS) {
+      setDirectError('Anda mengirim pesan terlalu cepat. Mohon tunggu sebentar.');
+      return;
+    }
     setSendingDirect(true);
     setDirectError(null);
     directTypingRef.current?.notifyTyping(false);
@@ -517,6 +540,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
       setDirectMessages((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created]
       );
+      lastDirectSentRef.current = Date.now();
       setDirectDraft('');
       setDirectReplyTo(null);
       clearDirectFile();
@@ -666,7 +690,7 @@ export const ChatRoomPage: React.FC<ChatRoomPageProps> = ({
                 Saluran Komunitas
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Khusus akun @mahasiswa.ung.ac.id
+                Terbuka untuk seluruh sivitas UNG · Tanpa login
               </p>
             </div>
             {CHAT_ROOMS.map((room) => {

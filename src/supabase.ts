@@ -93,7 +93,7 @@ export function formatReadableError(error: unknown): string {
   const lower = raw.toLowerCase();
 
   if (code === '42501' || lower.includes('row-level security') || lower.includes('permission denied')) {
-    return 'Akses ditolak oleh kebijakan Row Level Security basis data. Pastikan Anda masuk menggunakan akun Google mahasiswa UNG terverifikasi (@mahasiswa.ung.ac.id) dan memiliki peran yang diperlukan.';
+    return 'Akses publik basis data belum diaktifkan. Jalankan migrasi supabase/migrations/0013_public_no_login_access.sql di SQL Editor Supabase agar pengguna dapat mengakses fitur tanpa login.';
   }
   if (lower.includes('unauthorized') || lower.includes('akses ditolak')) {
     return raw;

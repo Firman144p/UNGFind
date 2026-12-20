@@ -45,6 +45,18 @@ export function isMigration0009MissingError(err: unknown): boolean {
   );
 }
 
+export function isPublicAccessBlockedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  const code = String(e.code || '');
+  const msg = String(e.message || '').toLowerCase();
+  return (
+    code === '42501' ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied')
+  );
+}
+
 function clampString(val: string, maxLen: number): string {
   return val.trim().slice(0, maxLen);
 }
@@ -310,8 +322,25 @@ export async function fetchPublicReports(): Promise<ReportItem[]> {
   return hydrateReportsWithSignedUrls((data || []) as Record<string, unknown>[]);
 }
 
-export async function fetchMyReports(uid: string): Promise<ReportItem[]> {
+export async function fetchMyReports(
+  uid: string,
+  guestOwnerToken?: string
+): Promise<ReportItem[]> {
   const client = requireSupabaseClient();
+  if (guestOwnerToken) {
+    const { data, error } = await client.rpc('fetch_guest_my_reports', {
+      p_reporter_id: uid,
+      p_owner_token: guestOwnerToken,
+    });
+    if (error) {
+      if (isMigration0009MissingError(error) || isPublicAccessBlockedError(error)) {
+        return [];
+      }
+      throw error;
+    }
+    return hydrateReportsWithSignedUrls((data || []) as Record<string, unknown>[]);
+  }
+
   const { data, error } = await client
     .from('reports')
     .select(FULL_REPORT_COLUMNS)
@@ -374,7 +403,8 @@ export interface CreateReportInput {
 
 export async function createReport(
   input: CreateReportInput,
-  profile: UserProfile
+  profile: UserProfile,
+  guestOwnerToken?: string
 ): Promise<ReportItem> {
   const client = requireSupabaseClient();
   const reportId =
@@ -404,24 +434,29 @@ export async function createReport(
     BLUEPRINT_LIMITS.MAX_PRIVATE_NOTES_LENGTH
   );
 
+  const reportPayload: Record<string, unknown> = {
+    id: reportId,
+    case_code: caseCode,
+    type: input.type,
+    status: 'Pending Review',
+    title,
+    category: input.category,
+    description,
+    location,
+    campus_area: campusArea,
+    incident_date: incidentDate,
+    incident_time: incidentTime,
+    image_path: imagePath,
+    reporter_id: profile.uid,
+  };
+  if (guestOwnerToken) {
+    reportPayload.owner_token = guestOwnerToken;
+  }
+
   const { data: insertedReport, error: reportError } = await client
     .from('reports')
-    .insert({
-      id: reportId,
-      case_code: caseCode,
-      type: input.type,
-      status: 'Pending Review',
-      title,
-      category: input.category,
-      description,
-      location,
-      campus_area: campusArea,
-      incident_date: incidentDate,
-      incident_time: incidentTime,
-      image_path: imagePath,
-      reporter_id: profile.uid,
-    })
-    .select(FULL_REPORT_COLUMNS)
+    .insert(reportPayload)
+    .select(PUBLIC_REPORT_COLUMNS)
     .single();
 
   if (reportError || !insertedReport) {
@@ -432,10 +467,10 @@ export async function createReport(
     report_id: reportId,
     reporter_id: profile.uid,
     reporter_name: clampString(
-      profile.displayName,
+      profile.displayName || 'Warga UNG',
       BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
     ),
-    reporter_email: clampString(profile.email, BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH),
+    reporter_email: clampString(profile.email || '', BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH),
     private_notes: privateNotes,
   });
 
@@ -464,13 +499,36 @@ export interface UpdateMyReportInput {
 
 export async function updateMyReport(
   reportId: string,
-  input: UpdateMyReportInput
+  input: UpdateMyReportInput,
+  guestOwnerToken?: string
 ): Promise<ReportStatus> {
   const client = requireSupabaseClient();
   const nextStatus: ReportStatus =
     input.currentStatus === 'More Information Needed'
       ? 'Pending Review'
       : input.currentStatus;
+
+  if (guestOwnerToken) {
+    const { data, error } = await client.rpc('update_own_guest_report', {
+      p_report_id: reportId,
+      p_owner_token: guestOwnerToken,
+      p_title: clampString(input.title, BLUEPRINT_LIMITS.MAX_TITLE_LENGTH),
+      p_category: input.category,
+      p_description: clampString(input.description, BLUEPRINT_LIMITS.MAX_DESCRIPTION_LENGTH),
+      p_location: clampString(input.location, BLUEPRINT_LIMITS.MAX_LOCATION_LENGTH),
+      p_campus_area: clampString(input.campusArea, BLUEPRINT_LIMITS.MAX_CAMPUS_AREA_LENGTH),
+      p_incident_date: clampString(
+        input.incidentDate,
+        BLUEPRINT_LIMITS.MAX_INCIDENT_DATE_LENGTH
+      ),
+      p_incident_time:
+        input.incidentTime !== undefined
+          ? clampString(input.incidentTime, BLUEPRINT_LIMITS.MAX_INCIDENT_TIME_LENGTH)
+          : null,
+    });
+    if (error) throw error;
+    return (typeof data === 'string' && data ? data : nextStatus) as ReportStatus;
+  }
 
   const updates: Record<string, unknown> = {
     title: clampString(input.title, BLUEPRINT_LIMITS.MAX_TITLE_LENGTH),
@@ -568,8 +626,27 @@ async function removeReportPhotoIfPresent(imagePath?: string): Promise<void> {
   }
 }
 
-export async function deleteMyReport(reportId: string, imagePath?: string): Promise<void> {
+export async function deleteMyReport(
+  reportId: string,
+  imagePath?: string,
+  guestOwnerToken?: string
+): Promise<void> {
   const client = requireSupabaseClient();
+  if (guestOwnerToken) {
+    const { data, error } = await client.rpc('delete_own_guest_report', {
+      p_report_id: reportId,
+      p_owner_token: guestOwnerToken,
+    });
+    if (error) throw error;
+    if (!data) {
+      throw new Error(
+        'Laporan tidak dapat dihapus. Pastikan laporan dibuat dari perangkat ini dan belum selesai diproses.'
+      );
+    }
+    await removeReportPhotoIfPresent(imagePath);
+    return;
+  }
+
   const { data, error } = await client
     .from('reports')
     .delete()
@@ -605,8 +682,25 @@ const CLAIM_COLUMNS_BASE =
 
 const CLAIM_COLUMNS = `${CLAIM_COLUMNS_BASE}, pickup_code, pickup_code_verified_at`;
 
-export async function fetchMyClaims(uid: string): Promise<ClaimItem[]> {
+export async function fetchMyClaims(
+  uid: string,
+  guestOwnerToken?: string
+): Promise<ClaimItem[]> {
   const client = requireSupabaseClient();
+  if (guestOwnerToken) {
+    const { data, error } = await client.rpc('fetch_guest_claims', {
+      p_claimant_id: uid,
+      p_owner_token: guestOwnerToken,
+    });
+    if (error) {
+      if (isMigration0009MissingError(error) || isPublicAccessBlockedError(error)) {
+        return [];
+      }
+      throw error;
+    }
+    return ((data || []) as Record<string, unknown>[]).map(mapClaimRow);
+  }
+
   const primary = await client
     .from('claims')
     .select(CLAIM_COLUMNS)
@@ -693,7 +787,8 @@ export async function submitClaim(
   report: ReportItem,
   evidence: string,
   lastSeenContext: string,
-  profile: UserProfile
+  profile: UserProfile,
+  guestOwnerToken?: string
 ): Promise<ClaimItem> {
   if (report.type !== 'Found') {
     throw new Error('Hanya laporan barang ditemukan yang dapat diajukan klaim kepemilikan.');
@@ -704,6 +799,27 @@ export async function submitClaim(
   const claimCode = generateClaimCode();
   const cleanEvidence = clampString(evidence, BLUEPRINT_LIMITS.MAX_EVIDENCE_LENGTH);
   const cleanContext = clampString(lastSeenContext, BLUEPRINT_LIMITS.MAX_LAST_SEEN_LENGTH);
+
+  if (guestOwnerToken) {
+    const { data, error } = await client.rpc('submit_guest_claim', {
+      p_id: claimId,
+      p_claim_code: claimCode,
+      p_report_id: report.id,
+      p_claimant_id: profile.uid,
+      p_owner_token: guestOwnerToken,
+      p_claimant_name: clampString(
+        profile.displayName || 'Warga UNG',
+        BLUEPRINT_LIMITS.MAX_DISPLAY_NAME_LENGTH
+      ),
+      p_claimant_email: clampString(profile.email || '', BLUEPRINT_LIMITS.MAX_EMAIL_LENGTH),
+      p_evidence: cleanEvidence,
+      p_last_seen_context: cleanContext || null,
+    });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Gagal mengirim klaim.');
+    return mapClaimRow(row as Record<string, unknown>);
+  }
 
   const { data, error } = await client
     .from('claims')
@@ -737,11 +853,26 @@ export async function submitClaim(
 export async function resubmitClaimEvidence(
   claimId: string,
   evidence: string,
-  lastSeenContext: string
+  lastSeenContext: string,
+  guestOwnerToken?: string
 ): Promise<void> {
   const client = requireSupabaseClient();
   const cleanEvidence = clampString(evidence, BLUEPRINT_LIMITS.MAX_EVIDENCE_LENGTH);
   const cleanContext = clampString(lastSeenContext, BLUEPRINT_LIMITS.MAX_LAST_SEEN_LENGTH);
+
+  if (guestOwnerToken) {
+    const { data, error } = await client.rpc('resubmit_guest_claim', {
+      p_claim_id: claimId,
+      p_owner_token: guestOwnerToken,
+      p_evidence: cleanEvidence,
+      p_last_seen_context: cleanContext || null,
+    });
+    if (error) throw error;
+    if (!data) {
+      throw new Error('Klaim tidak dapat diperbarui dari perangkat ini.');
+    }
+    return;
+  }
 
   const { error } = await client
     .from('claims')

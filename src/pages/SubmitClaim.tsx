@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { formatReadableError } from '../supabase';
 import {
   AppRoute,
@@ -9,6 +9,14 @@ import {
 } from '../types';
 import { SafeImage } from '../components/SafeImage';
 import { formatDisplayDate } from './HomeDashboard';
+import {
+  SPAM_LIMITS,
+  checkClientRateLimit,
+  formatRetryWait,
+  isTooFastSubmission,
+  recordClientRateLimitEvent,
+  validateNoSpamText,
+} from '../utils/antiSpam';
 
 interface SubmitClaimProps {
   report: ReportItem;
@@ -34,6 +42,8 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
   const [acknowledged, setAcknowledged] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdClaim, setCreatedClaim] = useState<ClaimItem | null>(null);
+  const [websiteHoneypot, setWebsiteHoneypot] = useState('');
+  const formOpenedAtRef = useRef<number>(Date.now());
 
   const eligible =
     !report.isDemo &&
@@ -58,9 +68,36 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
       );
       return;
     }
+    if (websiteHoneypot.trim() !== '') {
+      setErrorMsg('Pengajuan klaim ditolak oleh perlindungan anti-bot.');
+      return;
+    }
+    if (isTooFastSubmission(formOpenedAtRef.current, SPAM_LIMITS.MIN_CLAIM_FILL_MS)) {
+      setErrorMsg('Pengajuan terlalu cepat. Mohon periksa kembali bukti kepemilikan Anda.');
+      return;
+    }
+    const spamError =
+      validateNoSpamText(evidence, 'Detail bukti kepemilikan') ||
+      validateNoSpamText(lastSeenContext, 'Keterangan lokasi terakhir');
+    if (spamError) {
+      setErrorMsg(spamError);
+      return;
+    }
+    const rateCheck = checkClientRateLimit(
+      'claim_submit',
+      SPAM_LIMITS.MAX_CLAIMS_PER_WINDOW,
+      SPAM_LIMITS.CLAIM_WINDOW_MS
+    );
+    if (!rateCheck.allowed) {
+      setErrorMsg(
+        `Terlalu banyak pengajuan klaim dalam waktu singkat. Mohon tunggu ${formatRetryWait(rateCheck.retryAfterSec)}.`
+      );
+      return;
+    }
     setErrorMsg(null);
     try {
       const claim = await onSubmitClaim(report, evidence.trim(), lastSeenContext.trim());
+      recordClientRateLimitEvent('claim_submit', SPAM_LIMITS.CLAIM_WINDOW_MS);
       setCreatedClaim(claim);
     } catch (err) {
       setErrorMsg(formatReadableError(err));
@@ -260,6 +297,19 @@ export const SubmitClaim: React.FC<SubmitClaimProps> = ({
               >
                 Saya memahami bahwa pengajuan klaim tidak menjamin barang akan dikembalikan, dan setiap klaim harus diverifikasi serta disetujui oleh administrator resmi sebelum serah terima.
               </label>
+            </div>
+
+            <div aria-hidden="true" className="hidden">
+              <label htmlFor="claim-website-field">Website</label>
+              <input
+                id="claim-website-field"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={websiteHoneypot}
+                onChange={(e) => setWebsiteHoneypot(e.target.value)}
+              />
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2 border-t border-light-outline-variant/40">

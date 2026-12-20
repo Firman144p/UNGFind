@@ -14,6 +14,7 @@ interface AuthPageProps {
   onModeChange: (mode: 'sign-in' | 'sign-up') => void;
   onGoogleSignIn: () => void;
   onChooseAnotherGoogleAccount?: () => void;
+  onBackToHome?: () => void;
   onEnterPreview?: () => void;
 }
 
@@ -35,6 +36,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onModeChange,
   onGoogleSignIn,
   onChooseAnotherGoogleAccount,
+  onBackToHome,
   onEnterPreview,
 }) => {
   const isEmbeddedPreview = React.useMemo(() => isEmbeddedPreviewFrame(), []);
@@ -143,16 +145,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </p>
               )}
 
-              <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                {onBackToHome && (
+                  <button
+                    type="button"
+                    onClick={onBackToHome}
+                    className="inline-flex items-center gap-1.5 font-body text-label-lg text-light-primary hover:underline rounded-sm py-2 px-3 min-h-[40px]"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      home
+                    </span>
+                    <span>Kembali ke Beranda</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onModeChange('sign-in')}
-                  className="inline-flex items-center gap-1.5 font-body text-label-lg text-light-primary hover:underline rounded-sm py-2 px-3 min-h-[40px]"
+                  className="inline-flex items-center gap-1.5 font-body text-label-lg text-light-on-surface-variant hover:text-light-primary hover:underline rounded-sm py-2 px-3 min-h-[40px]"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     arrow_back
                   </span>
-                  <span>Kembali ke halaman masuk</span>
+                  <span>Coba akun lain</span>
                 </button>
               </div>
             </footer>
@@ -172,8 +186,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       </div>
     );
   }
-
-  const isSignUp = mode === 'sign-up';
 
   return (
     <div className="min-h-screen flex flex-col justify-between bg-light-surface text-light-on-surface overflow-x-hidden">
@@ -209,14 +221,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               />
               <div className="flex flex-col gap-1 px-1">
                 <h2 className="font-headline text-headline-sm text-light-on-surface text-balance">
-                  {isSignUp
-                    ? 'Satu akun kampus, tanpa kata sandi tambahan'
-                    : 'Membantu barang kembali ke pemiliknya'}
+                  Membantu barang kembali ke pemiliknya
                 </h2>
                 <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
-                  {isSignUp
-                    ? 'Daftar langsung menggunakan akun Google mahasiswa UNG (@mahasiswa.ung.ac.id) untuk melaporkan barang hilang atau ditemukan di lingkungan kampus.'
-                    : 'Laporkan barang temuan atau cari barang yang hilang di seluruh area kampus Universitas Negeri Gorontalo.'}
+                  Laporkan barang temuan atau cari barang yang hilang di seluruh area kampus Universitas Negeri Gorontalo tanpa perlu login.
                 </p>
               </div>
             </div>
@@ -224,44 +232,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <section className="lg:col-span-6 flex justify-center lg:justify-end">
             <article className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 shadow-[0_12px_36px_-12px_rgba(0,67,105,0.10)] flex flex-col gap-6">
-              <nav
-                aria-label="Mode autentikasi"
-                className="flex items-center gap-4 border-b border-light-outline-variant/40 pb-2"
-              >
-                <button
-                  type="button"
-                  onClick={() => onModeChange('sign-in')}
-                  aria-current={!isSignUp ? 'page' : undefined}
-                  className={`font-body text-label-lg pb-1 transition-colors min-h-[40px] ${
-                    !isSignUp
-                      ? 'text-light-primary border-b-2 border-light-primary'
-                      : 'text-light-on-surface-variant hover:text-light-primary'
-                  }`}
-                >
-                  Masuk
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onModeChange('sign-up')}
-                  aria-current={isSignUp ? 'page' : undefined}
-                  className={`font-body text-label-lg pb-1 transition-colors min-h-[40px] ${
-                    isSignUp
-                      ? 'text-light-primary border-b-2 border-light-primary'
-                      : 'text-light-on-surface-variant hover:text-light-primary'
-                  }`}
-                >
-                  Daftar
-                </button>
-              </nav>
-
               <header className="flex flex-col gap-2">
                 <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface text-balance">
-                  {isSignUp ? 'Buat akun UNG Find' : 'Selamat datang di UNG Find'}
+                  Masuk Administrator
                 </h1>
                 <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-                  {isSignUp
-                    ? 'Platform barang hilang dan ditemukan untuk mahasiswa UNG. Mulai dengan akun Google @mahasiswa.ung.ac.id Anda.'
-                    : 'Platform barang hilang dan ditemukan khusus mahasiswa Universitas Negeri Gorontalo.'}
+                  Mahasiswa dan pengunjung dapat langsung memakai UNG Find tanpa login. Halaman ini khusus untuk administrator resmi mengelola verifikasi laporan dan klaim.
                 </p>
               </header>
 
@@ -348,15 +324,25 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     </svg>
                   </span>
                   <span>
-                    {busy
-                      ? 'Mengarahkan ke Google...'
-                      : isSignUp
-                      ? 'Daftar dengan @mahasiswa.ung.ac.id'
-                      : 'Masuk dengan @mahasiswa.ung.ac.id'}
+                    {busy ? 'Mengarahkan ke Google...' : 'Masuk dengan Google'}
                   </span>
                 </button>
 
-                {onEnterPreview && (
+                {onBackToHome && (
+                  <button
+                    type="button"
+                    onClick={onBackToHome}
+                    disabled={busy}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-body text-label-md hover:bg-light-surface-container transition-colors disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      arrow_back
+                    </span>
+                    <span>Kembali ke Beranda (Tanpa Login)</span>
+                  </button>
+                )}
+
+                {onEnterPreview && !onBackToHome && (
                   <button
                     type="button"
                     onClick={onEnterPreview}
@@ -381,23 +367,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     info
                   </span>
                   <span className="font-body text-body-sm text-light-on-surface-variant">
-                    {isSignUp ? (
-                      <>
-                        Hanya akun Google mahasiswa dengan domain{' '}
-                        <span className="font-mono text-mono-sm text-light-on-surface">
-                          @mahasiswa.ung.ac.id
-                        </span>{' '}
-                        yang diizinkan. Kata sandi Google tidak pernah diminta di sini.
-                      </>
-                    ) : (
-                      <>
-                        Mahasiswa masuk dengan akun{' '}
-                        <span className="font-mono text-mono-sm text-light-on-surface">
-                          @mahasiswa.ung.ac.id
-                        </span>
-                        . Administrator yang ditunjuk menggunakan akun Google admin yang telah didaftarkan. Kata sandi Google tidak pernah diminta.
-                      </>
-                    )}
+                    Pengunjung biasa tidak perlu masuk untuk melapor, mencari barang, mengajukan klaim, atau berdiskusi di Room Chat. Login Google ini hanya digunakan oleh administrator yang terdaftar.
                   </span>
                 </div>
 
@@ -421,15 +391,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               <footer className="pt-2 border-t border-light-outline-variant/40 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-body text-body-sm text-light-on-surface-variant">
-                  {isSignUp ? 'Sudah punya akun?' : 'Baru di UNG Find?'}
+                  Akses pengunjung terbuka tanpa akun.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onModeChange(isSignUp ? 'sign-in' : 'sign-up')}
-                  className="font-body text-label-lg text-light-primary hover:underline rounded-sm py-1 px-2 min-h-[40px]"
-                >
-                  {isSignUp ? 'Masuk' : 'Daftar'}
-                </button>
+                {onBackToHome && (
+                  <button
+                    type="button"
+                    onClick={onBackToHome}
+                    className="font-body text-label-lg text-light-primary hover:underline rounded-sm py-1 px-2 min-h-[40px]"
+                  >
+                    Beranda
+                  </button>
+                )}
               </footer>
             </article>
           </section>

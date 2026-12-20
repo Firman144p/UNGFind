@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppRoute,
   BLUEPRINT_LIMITS,
@@ -22,6 +22,7 @@ import {
   togglePinReportComment,
 } from '../services/chatService';
 import { findReportMatches } from '../utils/matching';
+import { SPAM_LIMITS, validateNoSpamText } from '../utils/antiSpam';
 import { SafeImage } from '../components/SafeImage';
 import { DemoTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 import { formatDisplayDate } from './HomeDashboard';
@@ -35,6 +36,7 @@ interface ReportDetailsProps {
   onNavigate: (route: AppRoute) => void;
   onOpenReport?: (reportId: string, demoItem?: ReportItem) => void;
   onStartClaim: (report: ReportItem) => void;
+  onReportFoundFromLost?: (report: ReportItem) => void;
   onStartDirectChat?: (report: ReportItem) => Promise<void>;
   onDeleteReport?: (reportId: string) => Promise<void>;
 }
@@ -57,6 +59,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   onNavigate,
   onOpenReport,
   onStartClaim,
+  onReportFoundFromLost,
   onStartDirectChat,
   onDeleteReport,
 }) => {
@@ -186,13 +189,25 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     }
   };
 
+  const lastCommentSentRef = useRef<number>(0);
+
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (previewMode || report.isDemo || postingComment || !commentDraft.trim()) return;
+    const spamError = validateNoSpamText(commentDraft, 'Komentar');
+    if (spamError) {
+      setCommentError(spamError);
+      return;
+    }
+    if (Date.now() - lastCommentSentRef.current < SPAM_LIMITS.MIN_COMMENT_INTERVAL_MS) {
+      setCommentError('Anda mengirim komentar terlalu cepat. Mohon tunggu sebentar.');
+      return;
+    }
     setPostingComment(true);
     setCommentError(null);
     try {
       const created = await postReportComment(report.id, commentDraft, user);
+      lastCommentSentRef.current = Date.now();
       setComments((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created]
       );
@@ -470,13 +485,20 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
               ) : report.type === 'Lost' ? (
                 <button
                   type="button"
-                  onClick={() => onNavigate('report-found')}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-lg hover:opacity-90 transition-opacity"
+                  onClick={() =>
+                    onReportFoundFromLost
+                      ? onReportFoundFromLost(report)
+                      : onNavigate('report-found')
+                  }
+                  className="w-full sm:w-auto sm:flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-lg leading-snug text-center hover:opacity-90 transition-opacity"
                 >
-                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  <span
+                    className="material-symbols-outlined text-[20px] shrink-0"
+                    aria-hidden="true"
+                  >
                     inventory_2
                   </span>
-                  <span>Menemukan barang ini? Kirim Laporan Temuan</span>
+                  <span>Menemukan barang ini? Laporkan Temuan</span>
                 </button>
               ) : (
                 <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-light-surface-container text-light-on-surface-variant font-body text-label-lg">

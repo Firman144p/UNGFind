@@ -12,6 +12,7 @@ import {
 interface AppShellProps {
   currentRoute: AppRoute;
   user: UserProfile;
+  isGuest?: boolean;
   authNotice?: string | null;
   dataError?: string | null;
   activeRestriction?: UserRestrictionItem | null;
@@ -32,6 +33,8 @@ interface AppShellProps {
   onDismissToast?: () => void;
   onDismissNotice?: () => void;
   onDismissError?: () => void;
+  onUpdateGuestName?: (name: string) => void;
+  onOpenAdminLogin?: () => void;
   onNavigate: (route: AppRoute) => void;
   onSignOut: () => void;
   children: React.ReactNode;
@@ -74,6 +77,7 @@ function getNotifIcon(kind: AppNotificationItem['kind']): { icon: string; tone: 
 export const AppShell: React.FC<AppShellProps> = ({
   currentRoute,
   user,
+  isGuest = false,
   authNotice,
   dataError,
   activeRestriction = null,
@@ -94,14 +98,21 @@ export const AppShell: React.FC<AppShellProps> = ({
   onDismissToast,
   onDismissNotice,
   onDismissError,
+  onUpdateGuestName,
+  onOpenAdminLogin,
   onNavigate,
   onSignOut,
   children,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [guestNameDraft, setGuestNameDraft] = useState(user.displayName || 'Warga UNG');
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setGuestNameDraft(user.displayName || 'Warga UNG');
+  }, [user.displayName]);
 
   const unreadNotifCount = notifications.filter((item) => !item.read).length;
 
@@ -439,37 +450,73 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             {menuOpen && (
               <div className="absolute right-0 mt-2 w-72 rounded-lg bg-light-surface-container-lowest border border-light-outline-variant/70 shadow-lg py-2 z-50">
-                <div className="px-4 py-2.5 border-b border-light-outline-variant/40 flex flex-col gap-1">
+                <div className="px-4 py-2.5 border-b border-light-outline-variant/40 flex flex-col gap-1.5">
                   <div className="font-body text-label-md text-light-on-surface truncate">
                     {user.displayName}
                   </div>
-                  <div className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                    {user.email}
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 pt-1.5">
-                    <span className="font-body text-label-sm text-light-on-surface-variant">
-                      Peran UNG
-                    </span>
-                    {previewMode ? (
-                      <span className="font-body text-label-sm text-light-primary">
-                        Mode Pratinjau
-                      </span>
-                    ) : user.role === 'admin' ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-primary/10 text-light-primary font-body text-label-sm font-semibold">
-                        Administrator Resmi
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm font-semibold">
-                        {affiliationLabel}
-                      </span>
-                    )}
-                  </div>
-                  {!previewMode && (
-                    <div className="font-body text-[12px] text-light-on-surface-variant">
-                      {user.role === 'admin'
-                        ? 'Akun administrator terverifikasi'
-                        : `${affiliationLabel} UNG terverifikasi (ditetapkan sistem)`}
-                    </div>
+                  {isGuest ? (
+                    <>
+                      <div className="font-body text-[12px] text-light-on-surface-variant">
+                        Pengguna UNG · Tanpa login
+                      </div>
+                      {onUpdateGuestName && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            onUpdateGuestName(guestNameDraft);
+                            setMenuOpen(false);
+                          }}
+                          className="mt-1 flex items-center gap-1.5"
+                        >
+                          <input
+                            type="text"
+                            value={guestNameDraft}
+                            onChange={(e) => setGuestNameDraft(e.target.value)}
+                            maxLength={60}
+                            placeholder="Nama panggilan Anda"
+                            aria-label="Nama tampilan"
+                            className="min-w-0 flex-1 rounded-md border border-light-outline-variant/80 bg-light-surface px-2.5 py-1.5 font-body text-[12px] text-light-on-surface focus:outline-none focus:border-light-primary"
+                          />
+                          <button
+                            type="submit"
+                            className="px-2.5 py-1.5 rounded-md bg-light-primary text-light-on-primary font-body text-[12px] font-semibold whitespace-nowrap hover:bg-light-primary-container"
+                          >
+                            Simpan
+                          </button>
+                        </form>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-mono text-mono-sm text-light-on-surface-variant truncate">
+                        {user.email}
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2 pt-1.5">
+                        <span className="font-body text-label-sm text-light-on-surface-variant">
+                          Peran UNG
+                        </span>
+                        {previewMode ? (
+                          <span className="font-body text-label-sm text-light-primary">
+                            Mode Pratinjau
+                          </span>
+                        ) : user.role === 'admin' ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-primary/10 text-light-primary font-body text-label-sm font-semibold">
+                            Administrator Resmi
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-body text-label-sm font-semibold">
+                            {affiliationLabel}
+                          </span>
+                        )}
+                      </div>
+                      {!previewMode && (
+                        <div className="font-body text-[12px] text-light-on-surface-variant">
+                          {user.role === 'admin'
+                            ? 'Akun administrator terverifikasi'
+                            : `${affiliationLabel} UNG terverifikasi (ditetapkan sistem)`}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -552,19 +599,45 @@ export const AppShell: React.FC<AppShellProps> = ({
 
                 <div className="my-1 border-t border-light-outline-variant/40" />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onSignOut();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-error hover:bg-light-error-container/30 text-left"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    logout
-                  </span>
-                  <span>{previewMode ? 'Keluar dari Pratinjau' : 'Keluar'}</span>
-                </button>
+                {isGuest && !previewMode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (onOpenAdminLogin) {
+                        onOpenAdminLogin();
+                      } else {
+                        onNavigate('admin');
+                      }
+                    }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-primary hover:bg-light-surface-container-low text-left"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      admin_panel_settings
+                    </span>
+                    <span>Masuk Admin</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onSignOut();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-error hover:bg-light-error-container/30 text-left"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      logout
+                    </span>
+                    <span>
+                      {previewMode
+                        ? 'Keluar dari Pratinjau'
+                        : user.role === 'admin'
+                        ? 'Keluar Admin'
+                        : 'Keluar'}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
             </div>
@@ -696,14 +769,16 @@ export const AppShell: React.FC<AppShellProps> = ({
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => onNavigate('admin')}
-              disabled={previewMode}
-              title={
-                previewMode
-                  ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
-                  : undefined
-              }
-              className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed disabled:no-underline"
+              onClick={() => {
+                if (user.role === 'admin') {
+                  onNavigate('admin');
+                } else if (onOpenAdminLogin) {
+                  onOpenAdminLogin();
+                } else {
+                  onNavigate('admin');
+                }
+              }}
+              className="font-body text-label-md text-light-primary hover:underline whitespace-nowrap"
             >
               Panel Admin
             </button>

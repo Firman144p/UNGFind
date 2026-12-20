@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   formatReadableError,
   isStorageConfigured,
@@ -20,11 +20,58 @@ import {
   getCategoryLabel,
 } from '../types';
 import { CreateReportInput, generateSafeId } from '../services/supabaseService';
+import {
+  SPAM_LIMITS,
+  checkClientRateLimit,
+  formatRetryWait,
+  isTooFastSubmission,
+  recordClientRateLimitEvent,
+  validateNoSpamText,
+} from '../utils/antiSpam';
+
+function getLocalDateIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getLocalTimeValue(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function parsePrefillCampusAndLocation(source: ReportItem): {
+  campusArea: string;
+  locationDetail: string;
+} {
+  const matchedArea = CAMPUS_AREAS.find(
+    (area) =>
+      area === source.campusArea ||
+      source.location.startsWith(`${area} — `) ||
+      source.location === area
+  );
+  const resolvedArea = matchedArea || CAMPUS_AREAS[0];
+  let detail = (source.location || '').trim();
+  const prefix = `${resolvedArea} — `;
+  if (detail.startsWith(prefix)) {
+    detail = detail.slice(prefix.length).trim();
+  } else if (detail === resolvedArea) {
+    detail = '';
+  }
+  return {
+    campusArea: resolvedArea,
+    locationDetail: detail,
+  };
+}
 
 interface ReportItemWizardProps {
   mode: ReportType;
   user: UserProfile;
   submitting: boolean;
+  prefillFromReport?: ReportItem | null;
+  onClearPrefill?: () => void;
   onNavigate: (route: AppRoute) => void;
   onSubmitReport: (input: CreateReportInput) => Promise<ReportItem>;
 }
@@ -33,9 +80,17 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
   mode,
   user,
   submitting,
+  prefillFromReport = null,
+  onClearPrefill,
   onNavigate,
   onSubmitReport,
 }) => {
+  const activePrefill = mode === 'Found' ? prefillFromReport : null;
+  const parsedPrefillLoc = useMemo(
+    () => (activePrefill ? parsePrefillCampusAndLocation(activePrefill) : null),
+    [activePrefill]
+  );
+
   const [reportType, setReportType] = useState<ReportType>(mode);
   const isFound = reportType === 'Found';
 
@@ -44,19 +99,42 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [websiteHoneypot, setWebsiteHoneypot] = useState('');
+  const formOpenedAtRef = useRef<number>(Date.now());
 
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<ItemCategory | ''>('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(() => activePrefill?.title || '');
+  const [category, setCategory] = useState<ItemCategory | ''>(
+    () => activePrefill?.category || ''
+  );
+  const [description, setDescription] = useState(() => activePrefill?.description || '');
   const [privateNotes, setPrivateNotes] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
 
-  const [campusArea, setCampusArea] = useState<string>(CAMPUS_AREAS[0]);
-  const [locationDetail, setLocationDetail] = useState('');
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [campusArea, setCampusArea] = useState<string>(
+    () => parsedPrefillLoc?.campusArea || CAMPUS_AREAS[0]
+  );
+  const [locationDetail, setLocationDetail] = useState(
+    () => parsedPrefillLoc?.locationDetail || ''
+  );
+  const todayIso = useMemo(() => getLocalDateIso(), []);
   const [incidentDate, setIncidentDate] = useState(todayIso);
-  const [incidentTime, setIncidentTime] = useState(isFound ? '11:15' : '14:30');
+  const [incidentTime, setIncidentTime] = useState(() =>
+    activePrefill ? getLocalTimeValue() : isFound ? '11:15' : '14:30'
+  );
+
+  const handleResetPrefill = () => {
+    setTitle('');
+    setCategory('');
+    setDescription('');
+    setPrivateNotes('');
+    setCampusArea(CAMPUS_AREAS[0]);
+    setLocationDetail('');
+    setIncidentDate(todayIso);
+    setIncidentTime(isFound ? '11:15' : '14:30');
+    setValidationError(null);
+    onClearPrefill?.();
+  };
 
   const clearPhoto = () => {
     if (photoPreviewUrl) {
@@ -96,6 +174,11 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
       setValidationError('Masukkan nama barang (minimal 2 karakter).');
       return;
     }
+    const titleSpamError = validateNoSpamText(title, 'Nama barang');
+    if (titleSpamError) {
+      setValidationError(titleSpamError);
+      return;
+    }
     if (!category) {
       setValidationError('Pilih kategori barang.');
       return;
@@ -104,10 +187,20 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
       setValidationError('Masukkan deskripsi publik (minimal 5 karakter).');
       return;
     }
+    const descSpamError = validateNoSpamText(description, 'Deskripsi publik');
+    if (descSpamError) {
+      setValidationError(descSpamError);
+      return;
+    }
     if (isFound && privateNotes.trim().length < 5) {
       setValidationError(
         'Untuk barang temuan, masukkan detail verifikasi pribadi (minimal 5 karakter) agar petugas dapat memastikan kepemilikan.'
       );
+      return;
+    }
+    const notesSpamError = validateNoSpamText(privateNotes, 'Detail verifikasi pribadi');
+    if (notesSpamError) {
+      setValidationError(notesSpamError);
       return;
     }
     setValidationError(null);
@@ -121,6 +214,11 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
     }
     if (locationDetail.trim().length < 2) {
       setValidationError('Masukkan lokasi spesifik tempat barang hilang atau ditemukan.');
+      return;
+    }
+    const locSpamError = validateNoSpamText(locationDetail, 'Lokasi');
+    if (locSpamError) {
+      setValidationError(locSpamError);
       return;
     }
     if (!incidentDate) {
@@ -140,6 +238,40 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
     if (!category) return;
     setValidationError(null);
     setStorageWarning(null);
+
+    if (websiteHoneypot.trim() !== '') {
+      setValidationError('Pengiriman laporan ditolak oleh perlindungan anti-bot.');
+      return;
+    }
+
+    if (isTooFastSubmission(formOpenedAtRef.current, SPAM_LIMITS.MIN_REPORT_FILL_MS)) {
+      setValidationError(
+        'Pengiriman terlalu cepat. Mohon periksa kembali detail laporan Anda sebelum mengirim.'
+      );
+      return;
+    }
+
+    const rateCheck = checkClientRateLimit(
+      'report_submit',
+      SPAM_LIMITS.MAX_REPORTS_PER_WINDOW,
+      SPAM_LIMITS.REPORT_WINDOW_MS
+    );
+    if (!rateCheck.allowed) {
+      setValidationError(
+        `Terlalu banyak laporan dalam waktu singkat. Mohon tunggu ${formatRetryWait(rateCheck.retryAfterSec)} sebelum mengirim laporan baru.`
+      );
+      return;
+    }
+
+    const spamError =
+      validateNoSpamText(title, 'Nama barang') ||
+      validateNoSpamText(description, 'Deskripsi publik') ||
+      validateNoSpamText(locationDetail, 'Lokasi') ||
+      validateNoSpamText(privateNotes, 'Detail verifikasi pribadi');
+    if (spamError) {
+      setValidationError(spamError);
+      return;
+    }
 
     const reportId = generateSafeId('rep');
     let uploadedImagePath: string | undefined;
@@ -186,6 +318,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
         imagePath: uploadedImagePath,
         imageUrl: uploadedSignedUrl,
       });
+      recordClientRateLimitEvent('report_submit', SPAM_LIMITS.REPORT_WINDOW_MS);
       setCreatedReport(saved);
     } catch (err) {
       setValidationError(formatReadableError(err));
@@ -255,6 +388,38 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
             : 'Bagikan informasi umum barang yang hilang agar mahasiswa UNG dan petugas dapat membantu mencari.'}
         </p>
       </header>
+
+      {activePrefill && !createdReport && (
+        <div
+          role="status"
+          className="rounded-lg bg-sky-tint/40 border border-light-primary/30 p-4 flex flex-wrap items-start justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <span
+              className="material-symbols-outlined text-[20px] text-light-primary shrink-0 mt-0.5"
+              aria-hidden="true"
+            >
+              auto_awesome
+            </span>
+            <div className="flex flex-col gap-0.5 font-body text-body-sm text-light-on-surface">
+              <span className="font-semibold">
+                Data diisi otomatis dari laporan barang hilang{' '}
+                <span className="font-mono text-mono-sm">#{activePrefill.caseCode}</span>
+              </span>
+              <span className="text-light-on-surface-variant">
+                Informasi barang <strong>{activePrefill.title}</strong> sudah terisi otomatis. Anda dapat menyesuaikan deskripsi, lokasi, serta <strong>tanggal &amp; waktu ditemukan</strong> pada langkah berikutnya.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleResetPrefill}
+            className="font-body text-label-sm text-light-primary hover:underline whitespace-nowrap shrink-0"
+          >
+            Kosongkan formulir
+          </button>
+        </div>
+      )}
 
       {!createdReport && (
         <ol className="grid grid-cols-3 gap-2.5" aria-label="Langkah formulir">
@@ -657,6 +822,11 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   onChange={(e) => setIncidentDate(e.target.value)}
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
                 />
+                {activePrefill && (
+                  <span className="font-body text-[12px] text-light-primary">
+                    Tanggal otomatis diisi hari ini — silakan ubah sesuai tanggal barang ditemukan.
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -748,6 +918,19 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 </div>
               )}
             </dl>
+
+            <div aria-hidden="true" className="hidden">
+              <label htmlFor="report-website-field">Website</label>
+              <input
+                id="report-website-field"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={websiteHoneypot}
+                onChange={(e) => setWebsiteHoneypot(e.target.value)}
+              />
+            </div>
 
             <div className="flex items-center justify-between pt-2">
               <button
