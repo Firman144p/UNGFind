@@ -9,6 +9,8 @@ import {
   AppRoute,
   BLUEPRINT_LIMITS,
   CAMPUS_AREAS,
+  CAMPUS_AREA_META,
+  CampusArea,
   ITEM_CATEGORIES,
   ItemCategory,
   REPORT_TYPE_LABELS,
@@ -567,7 +569,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-campus-area"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  Gedung / area kampus *
+                  Kategori lokasi kampus *
                 </label>
                 <select
                   id="report-campus-area"
@@ -577,10 +579,15 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                 >
                   {CAMPUS_AREAS.map((area) => (
                     <option key={area} value={area}>
-                      {area}
+                      {CAMPUS_AREA_META[area].label}
                     </option>
                   ))}
                 </select>
+                {CAMPUS_AREA_META[campusArea as CampusArea] && (
+                  <span className="font-body text-[12px] text-light-on-surface-variant">
+                    {CAMPUS_AREA_META[campusArea as CampusArea].address}
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -588,7 +595,7 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   htmlFor="report-location-detail"
                   className="font-body text-label-md text-light-on-surface"
                 >
-                  {isFound ? 'Titik lokasi ditemukan *' : 'Titik lokasi hilang *'}
+                  {isFound ? 'Gedung & titik lokasi ditemukan *' : 'Gedung & titik lokasi hilang *'}
                 </label>
                 <input
                   id="report-location-detail"
@@ -596,11 +603,44 @@ export const ReportItemWizard: React.FC<ReportItemWizardProps> = ({
                   maxLength={BLUEPRINT_LIMITS.MAX_LOCATION_LENGTH}
                   value={locationDetail}
                   onChange={(e) => setLocationDetail(e.target.value)}
-                  placeholder={isFound ? 'mis. Meja Baca Lantai 2' : 'mis. Ruang B204'}
+                  placeholder={
+                    campusArea === 'Kampus 4'
+                      ? 'mis. FT (Fakultas Teknik), Ruang B204'
+                      : campusArea === 'Kampus 1'
+                      ? 'mis. Perpustakaan Pusat, Lantai 2'
+                      : 'mis. Gedung kuliah, kantin, atau area parkir'
+                  }
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md px-3.5 py-2.5 min-h-[44px]"
                 />
               </div>
             </div>
+
+            {CAMPUS_AREA_META[campusArea as CampusArea] && (
+              <div className="flex flex-col gap-1.5">
+                <span className="font-body text-label-sm text-light-on-surface-variant">
+                  Pilih cepat lokasi di {campusArea}:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {CAMPUS_AREA_META[campusArea as CampusArea].places.map((place) => {
+                    const isSelected = locationDetail.startsWith(place);
+                    return (
+                      <button
+                        key={place}
+                        type="button"
+                        onClick={() => setLocationDetail(place)}
+                        className={`px-2.5 py-1 rounded-md border font-body text-[12px] transition-colors ${
+                          isSelected
+                            ? 'bg-sky-tint/50 border-light-primary text-light-primary font-semibold'
+                            : 'bg-light-surface-container-low border-light-outline-variant/70 text-light-on-surface-variant hover:text-light-primary hover:border-light-primary/50'
+                        }`}
+                      >
+                        {place}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">

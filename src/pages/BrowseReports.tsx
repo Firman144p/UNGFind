@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AppRoute,
   CAMPUS_AREAS,
+  CAMPUS_AREA_META,
   ITEM_CATEGORIES,
   ReportItem,
 } from '../types';
@@ -78,7 +79,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
       const matchLoc =
         !locationFilter ||
         item.campusArea === locationFilter ||
-        item.location.includes(locationFilter);
+        item.location.toLowerCase().includes(locationFilter.toLowerCase());
       const matchStatus = !statusFilter || item.status === statusFilter;
 
       let matchDate = true;
@@ -237,7 +238,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               <option value="">Semua lokasi</option>
               {CAMPUS_AREAS.map((area) => (
                 <option key={area} value={area}>
-                  {area}
+                  {CAMPUS_AREA_META[area].label}
                 </option>
               ))}
             </select>

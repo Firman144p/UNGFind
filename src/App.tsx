@@ -24,6 +24,7 @@ import {
   autoCloseStaleReportsAdmin,
   createReport,
   deleteClaimAdmin,
+  deleteMyReport,
   deleteReportAdmin,
   ensureUserProfile,
   fetchActiveAnnouncements,
@@ -1045,12 +1046,7 @@ function AppContent() {
     fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
   };
 
-  const handleDeleteReportAdmin = async (reportId: string) => {
-    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
-    if (!user || user.role !== 'admin') {
-      throw new Error('Akses ditolak: diperlukan peran administrator.');
-    }
-    await deleteReportAdmin(reportId);
+  const removeReportFromState = (reportId: string) => {
     setReports((prev) => prev.filter((r) => r.id !== reportId));
     setMyReports((prev) => prev.filter((r) => r.id !== reportId));
     setAdminReports((prev) => prev.filter((r) => r.id !== reportId));
@@ -1059,7 +1055,37 @@ function AppContent() {
     if (selectedReportId === reportId) {
       setSelectedReportId(null);
     }
+  };
+
+  const handleDeleteReportAdmin = async (reportId: string) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user || user.role !== 'admin') {
+      throw new Error('Akses ditolak: diperlukan peran administrator.');
+    }
+    const target =
+      adminReports.find((r) => r.id === reportId) ||
+      reports.find((r) => r.id === reportId) ||
+      myReports.find((r) => r.id === reportId);
+    await deleteReportAdmin(reportId, target?.imagePath);
+    removeReportFromState(reportId);
     fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
+  };
+
+  const handleDeleteReport = async (reportId: string) => {
+    if (previewMode) throw new Error(PREVIEW_DISABLED_REASON);
+    if (!user) throw new Error('Anda harus masuk terlebih dahulu.');
+    const target =
+      myReports.find((r) => r.id === reportId) ||
+      reports.find((r) => r.id === reportId) ||
+      adminReports.find((r) => r.id === reportId);
+    if (user.role === 'admin') {
+      await deleteReportAdmin(reportId, target?.imagePath);
+      removeReportFromState(reportId);
+      fetchAdminAuditLogsAdmin().then(setAdminAuditLogs).catch(() => {});
+      return;
+    }
+    await deleteMyReport(reportId, target?.imagePath);
+    removeReportFromState(reportId);
   };
 
   const handleDeleteClaimAdmin = async (claimId: string) => {
@@ -1228,6 +1254,7 @@ function AppContent() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onStartDirectChat={handleStartDirectChat}
+            onDeleteReport={handleDeleteReport}
           />
         ) : (
           <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-12 text-center flex flex-col items-center gap-4">
@@ -1286,6 +1313,7 @@ function AppContent() {
           onNavigate={handleNavigate}
           onOpenReport={(id) => handleOpenReport(id)}
           onUpdateMyReport={handleUpdateMyReport}
+          onDeleteMyReport={handleDeleteReport}
         />
       )}
 

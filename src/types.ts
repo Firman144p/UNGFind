@@ -92,13 +92,91 @@ export const AFFILIATION_OPTIONS: { value: UserAffiliation; label: string }[] = 
 ];
 
 export const CAMPUS_AREAS = [
-  'Perpustakaan Pusat',
-  'Fakultas Teknik',
-  'Student Center',
-  'Plaza Rektorat',
-  'Fakultas Matematika & IPA',
-  'Masjid Kampus',
+  'Kampus 1',
+  'Kampus 2',
+  'Kampus 3',
+  'Kampus 4',
+  'Lainnya',
 ] as const;
+
+export type CampusArea = (typeof CAMPUS_AREAS)[number];
+
+export const CAMPUS_AREA_META: Record<
+  CampusArea,
+  { label: string; address: string; places: string[] }
+> = {
+  'Kampus 1': {
+    label: 'Kampus 1 — Pusat / Jl. Jend. Sudirman',
+    address: 'Jl. Jend. Sudirman No. 6, Kota Tengah, Kota Gorontalo',
+    places: [
+      'Rektorat / Plaza Rektorat',
+      'Perpustakaan Pusat',
+      'Auditorium UNG',
+      'Student Center',
+      'Masjid Kampus',
+      'FEB (Ekonomi & Bisnis)',
+      'FH (Hukum)',
+      'FIP (Ilmu Pendidikan)',
+      'FIS (Ilmu Sosial)',
+      'FK (Kedokteran)',
+      'FOK (Olahraga & Kesehatan)',
+      'FKTP (Kelautan & Perikanan)',
+      'Pascasarjana',
+      'Program Vokasi',
+      'Kantin / Parkiran Kampus 1',
+    ],
+  },
+  'Kampus 2': {
+    label: 'Kampus 2 — Jl. Achmad Nadjamuddin',
+    address: 'Jl. Drs. Achmad Nadjamuddin, Limba U Dua, Kota Selatan',
+    places: [
+      'Gedung Kuliah Kampus 2',
+      'Ruang Kelas / Laboratorium',
+      'Kantin Kampus 2',
+      'Area Parkir Kampus 2',
+    ],
+  },
+  'Kampus 3': {
+    label: 'Kampus 3 — Jl. Andalas (Tanggikiki)',
+    address: 'Jl. Prof. Dr. Ir. Jhon Ario Katili (Andalas), Sipatana',
+    places: [
+      'Gedung Kuliah Kampus 3',
+      'Ruang Kelas / Laboratorium',
+      'Kantin Kampus 3',
+      'Area Parkir Kampus 3',
+    ],
+  },
+  'Kampus 4': {
+    label: 'Kampus 4 — Bone Bolango',
+    address: 'Jl. Prof. Dr. Ing. B.J. Habibie, Moutong, Tilongkabila',
+    places: [
+      'FT (Fakultas Teknik)',
+      'FMIPA (Matematika & IPA)',
+      'FAPERTA (Fakultas Pertanian)',
+      'FSB (Sastra & Budaya)',
+      'Gedung Dekanat / Aula Kampus 4',
+      'Laboratorium Kampus 4',
+      'Perpustakaan Kampus 4',
+      'Masjid / Musala Kampus 4',
+      'Kantin / Parkiran Kampus 4',
+    ],
+  },
+  Lainnya: {
+    label: 'Lainnya — Sekitar / Luar Kampus',
+    address: 'Area sekitar kampus, jalan akses, halte, kafe, atau kos mahasiswa',
+    places: [
+      'Area Parkir Luar',
+      'Jalan Akses Kampus',
+      'Halte / Transportasi',
+      'Kafe / Sekitar Kampus',
+    ],
+  },
+};
+
+export function getCampusAreaLabel(area: string): string {
+  const meta = CAMPUS_AREA_META[area as CampusArea];
+  return meta ? meta.label : area;
+}
 
 export const ITEM_CATEGORIES: { value: ItemCategory; label: string }[] = [
   { value: 'Bags', label: 'Tas & Ransel' },

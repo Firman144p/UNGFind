@@ -4,6 +4,7 @@ import {
   AppRoute,
   BLUEPRINT_LIMITS,
   CAMPUS_AREAS,
+  CAMPUS_AREA_META,
   ITEM_CATEGORIES,
   ItemCategory,
   ReportItem,
@@ -24,6 +25,7 @@ interface MyReportsProps {
   onNavigate: (route: AppRoute) => void;
   onOpenReport: (reportId: string) => void;
   onUpdateMyReport: (reportId: string, input: UpdateMyReportInput) => Promise<void>;
+  onDeleteMyReport?: (reportId: string) => Promise<void>;
 }
 
 export const MyReports: React.FC<MyReportsProps> = ({
@@ -36,6 +38,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
   onNavigate,
   onOpenReport,
   onUpdateMyReport,
+  onDeleteMyReport,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -46,6 +49,10 @@ export const MyReports: React.FC<MyReportsProps> = ({
   const [editDate, setEditDate] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ReportItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
 
   const startEditing = (item: ReportItem) => {
     setEditingId(item.id);
@@ -84,6 +91,23 @@ export const MyReports: React.FC<MyReportsProps> = ({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || !onDeleteMyReport || previewMode) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const removedLabel = `${pendingDelete.title} (#${pendingDelete.caseCode})`;
+      await onDeleteMyReport(pendingDelete.id);
+      if (editingId === pendingDelete.id) setEditingId(null);
+      setPendingDelete(null);
+      setDeleteSuccess(`Laporan "${removedLabel}" berhasil dihapus.`);
+    } catch (err) {
+      setDeleteError(formatReadableError(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -117,6 +141,22 @@ export const MyReports: React.FC<MyReportsProps> = ({
           </button>
         </div>
       </div>
+
+      {deleteSuccess && (
+        <div
+          role="status"
+          className="rounded-lg bg-sky-tint/40 border border-light-primary/30 px-4 py-3 flex items-center justify-between gap-3"
+        >
+          <span className="font-body text-body-sm text-light-on-surface">{deleteSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteSuccess(null)}
+            className="font-body text-label-sm text-light-primary hover:underline"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <section className="flex flex-col gap-2.5" aria-label="Memuat laporan">
@@ -202,6 +242,10 @@ export const MyReports: React.FC<MyReportsProps> = ({
               item.status === 'Pending Review' ||
               item.status === 'More Information Needed' ||
               item.status === 'Active';
+            const canDelete =
+              Boolean(onDeleteMyReport) &&
+              item.status !== 'Resolved' &&
+              item.status !== 'Claim Submitted';
             const matchCount =
               !previewMode && allReports.length > 0
                 ? countMatchesForReport(item, allReports)
@@ -265,6 +309,29 @@ export const MyReports: React.FC<MyReportsProps> = ({
                         className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {item.status === 'More Information Needed' ? 'Perbarui & Kirim Ulang' : 'Ubah'}
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        disabled={previewMode || deleting}
+                        title={
+                          previewMode
+                            ? 'Dinonaktifkan dalam mode pratinjau (hanya lihat).'
+                            : 'Hapus laporan ini jika tidak jadi atau salah memasukkan barang'
+                        }
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteSuccess(null);
+                          setPendingDelete(item);
+                        }}
+                        aria-label={`Hapus laporan ${item.title}`}
+                        className="inline-flex items-center justify-center gap-1 px-3.5 py-2 min-h-[40px] rounded-md border border-light-error/40 text-light-error font-body text-label-md hover:bg-light-error-container/30 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                          delete
+                        </span>
+                        <span>Hapus</span>
                       </button>
                     )}
                     <button
@@ -333,7 +400,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           htmlFor={`edit-area-${item.id}`}
                           className="font-body text-label-sm text-light-on-surface"
                         >
-                          Gedung / area kampus
+                          Kategori lokasi kampus
                         </label>
                         <select
                           id={`edit-area-${item.id}`}
@@ -341,9 +408,13 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           onChange={(e) => setEditCampusArea(e.target.value)}
                           className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2 font-body text-body-sm"
                         >
+                          {!(CAMPUS_AREAS as readonly string[]).includes(editCampusArea) &&
+                            editCampusArea && (
+                              <option value={editCampusArea}>{editCampusArea}</option>
+                            )}
                           {CAMPUS_AREAS.map((area) => (
                             <option key={area} value={area}>
-                              {area}
+                              {CAMPUS_AREA_META[area].label}
                             </option>
                           ))}
                         </select>
@@ -406,6 +477,80 @@ export const MyReports: React.FC<MyReportsProps> = ({
             );
           })}
         </section>
+      )}
+
+      {pendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="my-report-delete-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) setPendingDelete(null);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <div className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-light-error-container/70 text-light-error flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  delete_forever
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="my-report-delete-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Hapus Laporan?
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Anda yakin ingin menghapus laporan{' '}
+                  <span className="font-semibold text-light-on-surface">
+                    {pendingDelete.title} (#{pendingDelete.caseCode})
+                  </span>
+                  ?
+                </p>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-2 rounded-md bg-light-surface-container-low border border-light-outline-variant/50 p-3">
+                  Laporan, foto, dan seluruh komentar di dalamnya akan dihapus permanen. Gunakan ini jika Anda tidak jadi melaporkan atau salah memasukkan barang.
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteError(null);
+                  setPendingDelete(null);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-error text-light-on-error font-body text-label-md hover:opacity-90 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  delete
+                </span>
+                <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

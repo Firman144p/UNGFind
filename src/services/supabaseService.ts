@@ -1,7 +1,10 @@
 import { User } from '@supabase/supabase-js';
 import {
+  SUPABASE_STORAGE_BUCKET,
+  isStorageConfigured,
   requireSupabaseClient,
   resolveStorageUrls,
+  supabase,
 } from '../supabase';
 import {
   AdminAuditLogItem,
@@ -554,10 +557,52 @@ export async function moderateReportAdmin(
   if (error) throw error;
 }
 
-export async function deleteReportAdmin(reportId: string): Promise<void> {
+async function removeReportPhotoIfPresent(imagePath?: string): Promise<void> {
+  if (!imagePath || !supabase || !isStorageConfigured) return;
+  if (
+    imagePath.startsWith('http://') ||
+    imagePath.startsWith('https://') ||
+    imagePath.startsWith('/src/assets/')
+  ) {
+    return;
+  }
+  try {
+    await supabase.storage.from(SUPABASE_STORAGE_BUCKET).remove([imagePath]);
+  } catch {
+    // Non-fatal: database record is already deleted.
+  }
+}
+
+export async function deleteMyReport(reportId: string, imagePath?: string): Promise<void> {
   const client = requireSupabaseClient();
-  const { error } = await client.from('reports').delete().eq('id', reportId);
+  const { data, error } = await client
+    .from('reports')
+    .delete()
+    .eq('id', reportId)
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Laporan tidak dapat dihapus. Pastikan laporan masih berstatus belum selesai/tanpa klaim aktif, dan migrasi 0010_reporter_delete_reports.sql sudah dijalankan di SQL Editor Supabase.'
+    );
+  }
+  await removeReportPhotoIfPresent(imagePath);
+}
+
+export async function deleteReportAdmin(reportId: string, imagePath?: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('reports')
+    .delete()
+    .eq('id', reportId)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Laporan tidak dapat dihapus oleh akun ini. Pastikan migrasi 0010_reporter_delete_reports.sql sudah dijalankan di SQL Editor Supabase.'
+    );
+  }
+  await removeReportPhotoIfPresent(imagePath);
 }
 
 const CLAIM_COLUMNS_BASE =

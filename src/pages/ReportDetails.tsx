@@ -36,6 +36,7 @@ interface ReportDetailsProps {
   onOpenReport?: (reportId: string, demoItem?: ReportItem) => void;
   onStartClaim: (report: ReportItem) => void;
   onStartDirectChat?: (report: ReportItem) => Promise<void>;
+  onDeleteReport?: (reportId: string) => Promise<void>;
 }
 
 function formatCommentTime(ms: number): string {
@@ -57,6 +58,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   onOpenReport,
   onStartClaim,
   onStartDirectChat,
+  onDeleteReport,
 }) => {
   const [privateDetails, setPrivateDetails] = useState<ReportPrivateDetails | null>(null);
   const [comments, setComments] = useState<ReportCommentItem[]>([]);
@@ -68,6 +70,9 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   const [startingChat, setStartingChat] = useState(false);
   const [directChatError, setDirectChatError] = useState<string | null>(null);
   const [pinningId, setPinningId] = useState<string | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletingReport, setDeletingReport] = useState(false);
+  const [deleteReportError, setDeleteReportError] = useState<string | null>(null);
 
   const potentialMatches = useMemo(
     () => findReportMatches(report, allReports, 4),
@@ -243,6 +248,28 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     (report.status === 'Active' || report.status === 'Claim Submitted');
 
   const isOwnReport = report.reporterId === user.uid;
+  const canDeleteReport =
+    !previewMode &&
+    !report.isDemo &&
+    Boolean(onDeleteReport) &&
+    (user.role === 'admin' ||
+      (isOwnReport && report.status !== 'Resolved' && report.status !== 'Claim Submitted'));
+
+  const handleConfirmDeleteReport = async () => {
+    if (!onDeleteReport || !canDeleteReport || deletingReport) return;
+    setDeletingReport(true);
+    setDeleteReportError(null);
+    try {
+      await onDeleteReport(report.id);
+      setShowDeleteModal(false);
+      onNavigate(user.role === 'admin' ? 'admin' : 'my-reports');
+    } catch (err) {
+      setDeleteReportError(formatReadableError(err));
+    } finally {
+      setDeletingReport(false);
+    }
+  };
+
   const chatButtonLabel =
     report.type === 'Lost' ? 'Chat Pemilik' : 'Chat Pelapor';
 
@@ -481,6 +508,22 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                     chat
                   </span>
                   <span>{startingChat ? 'Membuka...' : chatButtonLabel}</span>
+                </button>
+              )}
+
+              {canDeleteReport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteReportError(null);
+                    setShowDeleteModal(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 min-h-[44px] rounded-md border border-light-error/45 text-light-error font-body text-label-lg hover:bg-light-error-container/30 transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    delete
+                  </span>
+                  <span>Hapus Laporan</span>
                 </button>
               )}
 
@@ -731,6 +774,82 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
           )}
         </div>
       </section>
+
+      {showDeleteModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-details-delete-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingReport) setShowDeleteModal(false);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-light-on-surface/50"
+        >
+          <div className="w-full max-w-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-light-error-container/70 text-light-error flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  delete_forever
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="report-details-delete-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Hapus Laporan Permanen?
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Anda yakin ingin menghapus{' '}
+                  <span className="font-semibold text-light-on-surface">
+                    {report.title} (#{report.caseCode})
+                  </span>
+                  ?
+                </p>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-2 rounded-md bg-light-surface-container-low border border-light-outline-variant/50 p-3">
+                  {user.role === 'admin'
+                    ? 'Menghapus laporan juga akan menghapus detail privat, foto, komentar, dan klaim terkait secara permanen.'
+                    : 'Laporan, foto, dan seluruh komentar akan dihapus permanen. Gunakan ini jika tidak jadi melapor atau salah memasukkan barang.'}
+                </p>
+              </div>
+            </div>
+
+            {deleteReportError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-light-error-container/50 text-light-error font-body text-body-sm"
+              >
+                {deleteReportError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant/40">
+              <button
+                type="button"
+                disabled={deletingReport}
+                onClick={() => {
+                  setDeleteReportError(null);
+                  setShowDeleteModal(false);
+                }}
+                className="px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingReport}
+                onClick={() => void handleConfirmDeleteReport()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-md bg-light-error text-light-on-error font-body text-label-md hover:opacity-90 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  delete
+                </span>
+                <span>{deletingReport ? 'Menghapus...' : 'Ya, Hapus'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };
