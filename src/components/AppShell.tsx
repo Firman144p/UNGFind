@@ -597,46 +597,29 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </button>
                 )}
 
-                <div className="my-1 border-t border-light-outline-variant/40" />
-
-                {isGuest && !previewMode ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (onOpenAdminLogin) {
-                        onOpenAdminLogin();
-                      } else {
-                        onNavigate('admin');
-                      }
-                    }}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-primary hover:bg-light-surface-container-low text-left"
-                  >
-                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                      admin_panel_settings
-                    </span>
-                    <span>Masuk Admin</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onSignOut();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-error hover:bg-light-error-container/30 text-left"
-                  >
-                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                      logout
-                    </span>
-                    <span>
-                      {previewMode
-                        ? 'Keluar dari Pratinjau'
-                        : user.role === 'admin'
-                        ? 'Keluar Admin'
-                        : 'Keluar'}
-                    </span>
-                  </button>
+                {!(isGuest && !previewMode) && (
+                  <>
+                    <div className="my-1 border-t border-light-outline-variant/40" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSignOut();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-body-sm text-light-error hover:bg-light-error-container/30 text-left"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        logout
+                      </span>
+                      <span>
+                        {previewMode
+                          ? 'Keluar dari Pratinjau'
+                          : user.role === 'admin'
+                          ? 'Keluar Admin'
+                          : 'Keluar'}
+                      </span>
+                    </button>
+                  </>
                 )}
               </div>
             )}

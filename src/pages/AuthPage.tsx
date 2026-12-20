@@ -80,24 +80,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 role="status"
                 className="inline-flex items-center px-3 py-1 rounded-full bg-light-error-container text-light-on-error-container font-body text-label-sm"
               >
-                Khusus @mahasiswa.ung.ac.id
+                Khusus Administrator
               </span>
             </div>
 
             <header className="flex flex-col gap-2">
               <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface text-balance">
-                Akses belum tersedia
+                Akses administrator diperlukan
               </h1>
               <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-                Layanan ini hanya mendukung akun Google mahasiswa UNG dengan domain{' '}
-                <span className="font-mono text-mono-sm text-light-on-surface">
-                  @mahasiswa.ung.ac.id
-                </span>
-                . Silakan masuk kembali menggunakan akun{' '}
-                <span className="font-mono text-mono-sm text-light-on-surface">
-                  @mahasiswa.ung.ac.id
-                </span>{' '}
-                Anda.
+                Mahasiswa dan pengunjung tidak perlu login untuk memakai UNG Find. Halaman masuk Google ini hanya tersedia bagi akun administrator yang terdaftar.
               </p>
             </header>
 
@@ -120,19 +112,30 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             )}
 
             <footer className="flex flex-col gap-3 pt-1">
+              {onBackToHome && (
+                <button
+                  type="button"
+                  onClick={onBackToHome}
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    home
+                  </span>
+                  <span>Kembali ke Beranda (Tanpa Login)</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleSelectAnotherAccount}
                 disabled={busy || !isSupabaseConfigured}
-                className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors disabled:opacity-60"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-body text-label-md hover:bg-light-surface-container transition-colors disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   refresh
                 </span>
                 <span>
-                  {busy
-                    ? 'Mengarahkan ke Google...'
-                    : 'Masuk dengan Google'}
+                  {busy ? 'Mengarahkan ke Google...' : 'Coba Akun Admin Lain'}
                 </span>
               </button>
 
@@ -144,31 +147,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   Membuka dari pratinjau tersemat? Jika login Google tidak dapat diselesaikan di sini, silakan coba melalui tab peramban biasa pada situs yang sudah dipublikasikan.
                 </p>
               )}
-
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                {onBackToHome && (
-                  <button
-                    type="button"
-                    onClick={onBackToHome}
-                    className="inline-flex items-center gap-1.5 font-body text-label-lg text-light-primary hover:underline rounded-sm py-2 px-3 min-h-[40px]"
-                  >
-                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                      home
-                    </span>
-                    <span>Kembali ke Beranda</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onModeChange('sign-in')}
-                  className="inline-flex items-center gap-1.5 font-body text-label-lg text-light-on-surface-variant hover:text-light-primary hover:underline rounded-sm py-2 px-3 min-h-[40px]"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    arrow_back
-                  </span>
-                  <span>Coba akun lain</span>
-                </button>
-              </div>
             </footer>
           </article>
         </main>
@@ -179,7 +157,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               UNG Find · Versi {APP_VERSION}
             </span>
             <span className="font-body text-body-sm">
-              Wajib verifikasi domain @mahasiswa.ung.ac.id
+              Akses pengunjung terbuka tanpa login
             </span>
           </div>
         </footer>

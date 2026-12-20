@@ -630,11 +630,34 @@ function AppContent() {
     guestIdentityRef.current = guestIdentity;
   }, [guestIdentity]);
 
-  const syncAuthUser = useCallback(
+const ADMIN_LOGIN_PENDING_KEY = 'ungfind_admin_login_pending';
+
+function consumeAdminLoginPending(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const val = window.sessionStorage.getItem(ADMIN_LOGIN_PENDING_KEY) === '1';
+    window.sessionStorage.removeItem(ADMIN_LOGIN_PENDING_KEY);
+    return val;
+  } catch {
+    return false;
+  }
+}
+
+function markAdminLoginPending(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(ADMIN_LOGIN_PENDING_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+const syncAuthUser = useCallback(
     async (sessionUser: User | null) => {
       const currentGuest = guestIdentityRef.current;
 
       if (!sessionUser) {
+        consumeAdminLoginPending();
         const guestProfile = guestToUserProfile(currentGuest);
         setIsGuestSession(true);
         setUser(guestProfile);
@@ -649,6 +672,12 @@ function AppContent() {
         return;
       }
 
+      const wasExplicitAdminAttempt =
+        consumeAdminLoginPending() ||
+        routeRef.current === 'sign-in' ||
+        routeRef.current === 'sign-up' ||
+        routeRef.current === 'unsupported-account';
+
       const email = sessionUser.email || '';
       const emailVerified = Boolean(
         sessionUser.email_confirmed_at || sessionUser.user_metadata?.email_verified
@@ -656,15 +685,25 @@ function AppContent() {
       const allowed = emailVerified && isAllowedLoginEmail(email);
 
       if (!allowed) {
-        setPreviewMode(false);
-        setUnsupportedEmail(email || undefined);
         const guestProfile = guestToUserProfile(currentGuest);
+        setPreviewMode(false);
         setIsGuestSession(true);
         setUser(guestProfile);
         setAuthNotice(null);
         setAuthStatusMsg(null);
         setAuthError(null);
-        setRoute('unsupported-account');
+        if (wasExplicitAdminAttempt) {
+          setUnsupportedEmail(email || undefined);
+          setRoute('unsupported-account');
+        } else {
+          setUnsupportedEmail(undefined);
+          setRoute((prev) =>
+            prev === 'sign-in' || prev === 'sign-up' || prev === 'unsupported-account'
+              ? 'home'
+              : prev
+          );
+          void loadLiveUserData(guestProfile, true, currentGuest.ownerToken);
+        }
         try {
           await supabase?.auth.signOut();
         } finally {
@@ -677,22 +716,43 @@ function AppContent() {
       setAuthStatusMsg('Memverifikasi izin akses administrator...');
       try {
         const profile = await ensureUserProfile(sessionUser);
+        if (profile.role !== 'admin') {
+          const guestProfile = guestToUserProfile(currentGuest);
+          setPreviewMode(false);
+          setIsGuestSession(true);
+          setUser(guestProfile);
+          setAuthNotice(null);
+          setAuthStatusMsg(null);
+          setAuthError(null);
+          if (wasExplicitAdminAttempt) {
+            setUnsupportedEmail(email || undefined);
+            setRoute('unsupported-account');
+          } else {
+            setUnsupportedEmail(undefined);
+            setRoute((prev) =>
+              prev === 'sign-in' || prev === 'sign-up' || prev === 'unsupported-account'
+                ? 'home'
+                : prev
+            );
+            await loadLiveUserData(guestProfile, true, currentGuest.ownerToken);
+          }
+          await supabase?.auth.signOut();
+          return;
+        }
+
         setPreviewMode(false);
         setFallbackPreview(false);
         setIsGuestSession(false);
         setUser(profile);
         setAuthError(null);
         setAuthStatusMsg(null);
-        setAuthNotice(
-          profile.role === 'admin'
-            ? `Masuk sebagai Administrator (${profile.email})`
-            : `Masuk sebagai ${profile.email}`
-        );
+        setAuthNotice(`Masuk sebagai Administrator (${profile.email})`);
         setRoute((prev) =>
-          prev === 'sign-in' || prev === 'sign-up' || prev === 'unsupported-account'
-            ? profile.role === 'admin'
-              ? 'admin'
-              : 'home'
+          wasExplicitAdminAttempt ||
+          prev === 'sign-in' ||
+          prev === 'sign-up' ||
+          prev === 'unsupported-account'
+            ? 'admin'
             : prev
         );
         await loadLiveUserData(profile, false);
@@ -775,6 +835,7 @@ function AppContent() {
         return;
       }
 
+      markAdminLoginPending();
       setAuthStatusMsg('Mengarahkan ke halaman masuk Google...');
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -786,11 +847,13 @@ function AppContent() {
         },
       });
       if (error) {
+        consumeAdminLoginPending();
         setAuthStatusMsg(null);
         setAuthError(formatReadableError(error));
         setAuthBusy(false);
       }
     } catch (err) {
+      consumeAdminLoginPending();
       setAuthStatusMsg(null);
       setAuthError(formatReadableError(err));
       setAuthBusy(false);
