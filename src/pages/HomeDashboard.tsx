@@ -4,6 +4,10 @@ import { DEMO_CATALOG_REPORTS } from '../data/seedCatalog';
 import { findTopMatchesForUser } from '../utils/matching';
 import { SafeImage } from '../components/SafeImage';
 import { DemoTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
+import {
+  CompactReportListSkeleton,
+  CompactReportRow,
+} from '../components/CompactReportRow';
 
 interface HomeDashboardProps {
   user: UserProfile;
@@ -84,7 +88,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   };
 
   return (
-    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-8">
+    <main className="flex-1 w-full max-w-7xl mx-auto px-5 sm:px-6 py-7 sm:py-10 flex flex-col gap-8 sm:gap-10">
       {visibleAnnouncements.length > 0 && (
         <section aria-label="Pengumuman resmi kampus" className="flex flex-col gap-2.5">
           {visibleAnnouncements.map((ann) => {
@@ -144,7 +148,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </section>
       )}
 
-      <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 sm:p-8 shadow-[0_8px_24px_-12px_rgba(0,67,105,0.08)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      <section className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-5 sm:p-7 shadow-[0_8px_24px_-12px_rgba(0,67,105,0.08)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div className="flex flex-col gap-2 max-w-2xl">
           <div className="inline-flex flex-wrap items-center gap-2.5">
             <span className="font-body text-label-sm text-light-primary">
@@ -163,10 +167,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </button>
             )}
           </div>
-          <h1 className="font-headline text-headline-lg text-light-on-surface text-balance">
+          <h1 className="font-headline text-[22px] leading-snug sm:text-headline-lg text-light-on-surface text-balance">
             Selamat datang kembali, {firstName}
           </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
+          <p className="font-body text-body-sm sm:text-body-md text-light-on-surface-variant text-pretty">
             Cari laporan kampus terbaru, laporkan barang hilang, atau catat barang yang Anda temukan agar administrator dapat mengoordinasikan verifikasi dan serah terima.
           </p>
         </div>
@@ -181,9 +185,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 : undefined
             }
             onClick={() => onNavigate('report-lost')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg shadow-sm hover:bg-light-primary-container transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-light-primary"
+            className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 min-h-[42px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md sm:text-label-lg shadow-sm hover:bg-light-primary-container transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-light-primary"
           >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
               search_off
             </span>
             <span>Laporkan Barang Hilang</span>
@@ -197,29 +201,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 : undefined
             }
             onClick={() => onNavigate('report-found')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-light-surface-container-lowest"
+            className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 min-h-[42px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-body text-label-md sm:text-label-lg hover:bg-light-surface-container-low transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-light-surface-container-lowest"
           >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
               inventory_2
             </span>
             <span>Laporkan Barang Ditemukan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('browse')}
-            className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-md text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors whitespace-nowrap shrink-0"
-          >
-            <span>Jelajahi Laporan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('chat-room')}
-            className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-md bg-light-surface-container-low border border-light-outline-variant/70 text-light-primary font-body text-label-lg hover:bg-sky-tint/40 transition-colors whitespace-nowrap shrink-0"
-          >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-              forum
-            </span>
-            <span>Room Chat</span>
           </button>
         </div>
       </section>
@@ -228,7 +215,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <form onSubmit={handleQuickSearch} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <span
-              className="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="material-symbols-outlined text-[19px] text-light-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             >
               search
@@ -237,14 +224,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               type="search"
               value={quickQuery}
               onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="Cari berdasarkan nama barang, deskripsi, atau gedung kampus..."
+              placeholder="Cari nama barang, deskripsi, atau gedung kampus..."
               aria-label="Cari laporan"
-              className="w-full pl-11 pr-4 py-3 min-h-[44px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
+              className="w-full pl-10 pr-4 py-2.5 min-h-[42px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-sm sm:text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
             />
           </div>
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] rounded-md bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-md bg-light-primary text-light-on-primary font-body text-label-md sm:text-label-lg hover:bg-light-primary-container transition-colors shrink-0 whitespace-nowrap"
           >
             <span>Cari Laporan</span>
           </button>
@@ -260,55 +247,55 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </span>
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="font-body text-body-sm text-light-on-surface-variant">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 px-4 py-3.5 sm:p-5 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-body text-[13px] sm:text-body-sm text-light-on-surface-variant">
               Barang hilang aktif
             </span>
-            <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
+            <span className="font-headline text-[22px] leading-tight sm:text-headline-lg text-light-on-surface tabular-nums">
               {activeLostCount}
             </span>
           </div>
           <div
-            className="w-11 h-11 rounded-lg bg-light-error-container/60 text-light-error flex items-center justify-center shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-light-error-container/60 text-light-error flex items-center justify-center shrink-0"
             aria-hidden="true"
           >
-            <span className="material-symbols-outlined text-[22px]">help_outline</span>
+            <span className="material-symbols-outlined text-[19px] sm:text-[21px]">help_outline</span>
           </div>
         </article>
 
-        <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="font-body text-body-sm text-light-on-surface-variant">
+        <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 px-4 py-3.5 sm:p-5 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-body text-[13px] sm:text-body-sm text-light-on-surface-variant">
               Barang ditemukan aktif
             </span>
-            <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
+            <span className="font-headline text-[22px] leading-tight sm:text-headline-lg text-light-on-surface tabular-nums">
               {activeFoundCount}
             </span>
           </div>
           <div
-            className="w-11 h-11 rounded-lg bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0"
             aria-hidden="true"
           >
-            <span className="material-symbols-outlined text-[22px]">inventory_2</span>
+            <span className="material-symbols-outlined text-[19px] sm:text-[21px]">inventory_2</span>
           </div>
         </article>
 
-        <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="font-body text-body-sm text-light-on-surface-variant">
+        <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 px-4 py-3.5 sm:p-5 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-body text-[13px] sm:text-body-sm text-light-on-surface-variant">
               Kasus selesai terbaru
             </span>
-            <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">
+            <span className="font-headline text-[22px] leading-tight sm:text-headline-lg text-light-on-surface tabular-nums">
               {resolvedCount}
             </span>
           </div>
           <div
-            className="w-11 h-11 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0"
             aria-hidden="true"
           >
-            <span className="material-symbols-outlined text-[22px]">verified</span>
+            <span className="material-symbols-outlined text-[19px] sm:text-[21px]">verified</span>
           </div>
         </article>
         </div>
@@ -338,7 +325,54 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               Kelola Laporan Saya →
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="sm:hidden flex flex-col divide-y divide-light-outline-variant/40">
+            {recommendedMatches.map(({ sourceReport, match }) => (
+              <button
+                key={`mobile-${sourceReport.id}-${match.report.id}`}
+                type="button"
+                onClick={() => onOpenReport(match.report.id)}
+                className="w-full text-left py-3.5 px-1 -mx-1 rounded-lg flex items-center gap-3.5 hover:bg-light-surface-container-low/50 active:bg-light-surface-container-low !translate-y-0 active:!scale-[0.99] transition-colors"
+              >
+                <SafeImage
+                  src={match.report.imageUrl}
+                  alt={match.report.title}
+                  compact
+                  className="w-[72px] h-[72px] rounded-lg object-cover shrink-0"
+                  fallbackIcon={match.report.type === 'Lost' ? 'search_off' : 'inventory_2'}
+                />
+                <div className="min-w-0 flex-1 flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5 font-body text-[11px] leading-4 font-semibold tracking-tight">
+                    <span
+                      className={
+                        match.report.type === 'Lost' ? 'text-light-error' : 'text-light-primary'
+                      }
+                    >
+                      {match.report.type === 'Lost' ? 'Hilang' : 'Ditemukan'}
+                    </span>
+                    <span aria-hidden="true" className="text-light-outline-variant font-normal">
+                      ·
+                    </span>
+                    <span className="font-mono text-emerald-700 tabular-nums">
+                      {match.score}% cocok
+                    </span>
+                  </div>
+                  <h3 className="font-headline text-[15px] leading-snug font-semibold text-light-on-surface line-clamp-1">
+                    {match.report.title}
+                  </h3>
+                  <span className="font-body text-[12px] leading-4 text-light-on-surface-variant truncate">
+                    Cocok dengan {sourceReport.title}
+                  </span>
+                </div>
+                <span
+                  className="material-symbols-outlined text-[18px] text-light-outline shrink-0"
+                  aria-hidden="true"
+                >
+                  chevron_right
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="hidden sm:grid grid-cols-1 md:grid-cols-2 gap-4">
             {recommendedMatches.map(({ sourceReport, match }) => (
               <article
                 key={`${sourceReport.id}-${match.report.id}`}
@@ -412,21 +446,24 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((slot) => (
-              <div
-                key={slot}
-                className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden animate-pulse"
-              >
-                <div className="w-full h-44 bg-light-surface-container-high" />
-                <div className="p-4 flex flex-col gap-2.5">
-                  <div className="h-4 w-24 rounded bg-light-surface-container-high" />
-                  <div className="h-5 w-40 rounded bg-light-surface-container-high" />
-                  <div className="h-3.5 w-32 rounded bg-light-surface-container" />
+          <>
+            <CompactReportListSkeleton count={4} />
+            <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((slot) => (
+                <div
+                  key={slot}
+                  className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden animate-pulse"
+                >
+                  <div className="w-full h-44 bg-light-surface-container-high" />
+                  <div className="p-4 flex flex-col gap-2.5">
+                    <div className="h-4 w-24 rounded bg-light-surface-container-high" />
+                    <div className="h-5 w-40 rounded bg-light-surface-container-high" />
+                    <div className="h-3.5 w-32 rounded bg-light-surface-container" />
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </>
         ) : recentReports.length === 0 ? (
           <div className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-8 text-center flex flex-col items-center gap-4">
             <div
@@ -480,64 +517,76 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-            {recentReports.map((item) => (
-              <article
-                key={item.id}
-                className="h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between hover:border-light-primary/50 transition-colors"
-              >
-                <div>
-                  <SafeImage
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-44 object-cover"
-                    fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
-                  />
-                  <div className="p-4 flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {item.isDemo && <DemoTag />}
-                        <ReportTypeTag type={item.type} />
+          <>
+            <div className="sm:hidden flex flex-col divide-y divide-light-outline-variant/40">
+              {recentReports.map((item) => (
+                <CompactReportRow
+                  key={`mobile-${item.id}`}
+                  item={item}
+                  dateLabel={formatDisplayDate(item.incidentDate)}
+                  onOpen={onOpenReport}
+                />
+              ))}
+            </div>
+            <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+              {recentReports.map((item) => (
+                <article
+                  key={item.id}
+                  className="h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between hover:border-light-primary/50 transition-colors"
+                >
+                  <div>
+                    <SafeImage
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="w-full h-40 object-cover"
+                      fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
+                    />
+                    <div className="p-4 flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {item.isDemo && <DemoTag />}
+                          <ReportTypeTag type={item.type} />
+                        </div>
+                        <ReportStatusTag status={item.status} />
                       </div>
-                      <ReportStatusTag status={item.status} />
-                    </div>
-                    <h3 className="font-headline text-headline-sm text-light-on-surface line-clamp-1">
-                      {item.title}
-                    </h3>
-                    <div className="flex flex-col gap-1 text-body-sm text-light-on-surface-variant">
-                      <span className="inline-flex items-center gap-1.5 truncate">
-                        <span
-                          className="material-symbols-outlined text-[16px] shrink-0"
-                          aria-hidden="true"
-                        >
-                          location_on
+                      <h3 className="font-headline text-headline-sm text-light-on-surface line-clamp-1">
+                        {item.title}
+                      </h3>
+                      <div className="flex flex-col gap-1 text-body-sm text-light-on-surface-variant">
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <span
+                            className="material-symbols-outlined text-[15px] shrink-0"
+                            aria-hidden="true"
+                          >
+                            location_on
+                          </span>
+                          <span className="truncate">{item.location}</span>
                         </span>
-                        <span className="truncate">{item.location}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 tabular-nums">
-                        <span
-                          className="material-symbols-outlined text-[16px] shrink-0"
-                          aria-hidden="true"
-                        >
-                          calendar_today
+                        <span className="inline-flex items-center gap-1.5 tabular-nums">
+                          <span
+                            className="material-symbols-outlined text-[15px] shrink-0"
+                            aria-hidden="true"
+                          >
+                            calendar_today
+                          </span>
+                          <span>{formatDisplayDate(item.incidentDate)}</span>
                         </span>
-                        <span>{formatDisplayDate(item.incidentDate)}</span>
-                      </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="px-4 pb-4">
-                  <button
-                    type="button"
-                    onClick={() => onOpenReport(item.id, item.isDemo ? item : undefined)}
-                    className="w-full inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
-                  >
-                    {item.isDemo ? 'Lihat Contoh Demo' : 'Lihat Detail'}
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
+                  <div className="px-4 pb-4">
+                    <button
+                      type="button"
+                      onClick={() => onOpenReport(item.id, item.isDemo ? item : undefined)}
+                      className="w-full inline-flex items-center justify-center px-4 py-1.5 min-h-[38px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low transition-colors"
+                    >
+                      {item.isDemo ? 'Lihat Contoh Demo' : 'Lihat Detail'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
         )}
       </section>
 
@@ -561,7 +610,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               Tutup contoh
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+          <div className="sm:hidden flex flex-col divide-y divide-light-outline-variant/40">
+            {DEMO_CATALOG_REPORTS.map((item) => (
+              <CompactReportRow
+                key={`mobile-demo-${item.id}`}
+                item={item}
+                dateLabel={formatDisplayDate(item.incidentDate)}
+                onOpen={onOpenReport}
+              />
+            ))}
+          </div>
+          <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
             {DEMO_CATALOG_REPORTS.map((item) => (
               <article
                 key={item.id}

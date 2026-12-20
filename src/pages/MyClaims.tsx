@@ -80,13 +80,13 @@ export const MyClaims: React.FC<MyClaimsProps> = ({
   };
 
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+    <main className="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-6 py-7 sm:py-10 flex flex-col gap-7 sm:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
+          <h1 className="font-headline text-[24px] leading-tight sm:text-headline-lg text-light-on-surface">
             Klaim Saya
           </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">
+          <p className="font-body text-body-sm sm:text-body-md text-light-on-surface-variant mt-1">
             Pantau klaim kepemilikan pribadi Anda. Setiap klaim harus ditinjau dan disetujui administrator resmi sebelum serah terima dijadwalkan.
           </p>
         </div>

@@ -9,6 +9,10 @@ import {
 import { DEMO_CATALOG_REPORTS } from '../data/seedCatalog';
 import { SafeImage } from '../components/SafeImage';
 import { DemoTag, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
+import {
+  CompactReportListSkeleton,
+  CompactReportRow,
+} from '../components/CompactReportRow';
 import { formatDisplayDate } from './HomeDashboard';
 
 interface BrowseReportsProps {
@@ -128,7 +132,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
   };
 
   return (
-    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+    <main className="flex-1 w-full max-w-7xl mx-auto px-5 sm:px-6 py-7 sm:py-10 flex flex-col gap-7 sm:gap-8">
       <div className="flex flex-col gap-2">
         <nav
           aria-label="Breadcrumb"
@@ -148,16 +152,16 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
+              <h1 className="font-headline text-[24px] leading-tight sm:text-headline-lg text-light-on-surface">
                 Jelajahi laporan
               </h1>
               {isShowingDemo && <DemoTag />}
             </div>
-            <p className="font-body text-body-md text-light-on-surface-variant">
+            <p className="font-body text-body-sm sm:text-body-md text-light-on-surface-variant mt-1">
               Cari laporan barang hilang dan ditemukan dari mahasiswa UNG di seluruh area kampus.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <label
               htmlFor="sort-select"
               className="font-body text-label-md text-light-on-surface-variant"
@@ -168,7 +172,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
               id="sort-select"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
-              className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 pl-3 pr-8 min-h-[40px]"
+              className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm py-2 pl-3 pr-8 min-h-[38px]"
             >
               <option value="newest">Terbaru</option>
               <option value="oldest">Terlama</option>
@@ -179,7 +183,7 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
 
       <section
         aria-label="Pencarian dan filter"
-        className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-6 flex flex-col gap-4"
+        className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-5 flex flex-col gap-3.5"
       >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
           <div className="md:col-span-4 relative">
@@ -344,21 +348,24 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
 
       <section aria-label="Hasil laporan">
         {loading && !isShowingDemo ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[1, 2, 3].map((slot) => (
-              <div
-                key={slot}
-                className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden animate-pulse"
-              >
-                <div className="w-full h-48 bg-light-surface-container-high" />
-                <div className="p-4 flex flex-col gap-2.5">
-                  <div className="h-4 w-24 rounded bg-light-surface-container-high" />
-                  <div className="h-5 w-44 rounded bg-light-surface-container-high" />
-                  <div className="h-3.5 w-36 rounded bg-light-surface-container" />
+          <>
+            <CompactReportListSkeleton count={4} />
+            <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[1, 2, 3].map((slot) => (
+                <div
+                  key={slot}
+                  className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden animate-pulse"
+                >
+                  <div className="w-full h-48 bg-light-surface-container-high" />
+                  <div className="p-4 flex flex-col gap-2.5">
+                    <div className="h-4 w-24 rounded bg-light-surface-container-high" />
+                    <div className="h-5 w-44 rounded bg-light-surface-container-high" />
+                    <div className="h-3.5 w-36 rounded bg-light-surface-container" />
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </>
         ) : filteredReports.length === 0 ? (
           <div className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-8 text-center flex flex-col items-center gap-4">
             <div
@@ -421,71 +428,83 @@ export const BrowseReports: React.FC<BrowseReportsProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
-            {filteredReports.map((item, idx) => (
-              <article
-                key={item.id}
-                className="h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between hover:border-light-primary/50 transition-colors"
-              >
-                <div>
-                  <SafeImage
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-48 object-cover"
-                    fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
-                  />
-                  <div className="p-4 flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {item.isDemo && <DemoTag />}
-                        <ReportTypeTag type={item.type} />
+          <>
+            <div className="sm:hidden flex flex-col divide-y divide-light-outline-variant/40">
+              {filteredReports.map((item) => (
+                <CompactReportRow
+                  key={`mobile-${item.id}`}
+                  item={item}
+                  dateLabel={formatDisplayDate(item.incidentDate)}
+                  onOpen={onOpenReport}
+                />
+              ))}
+            </div>
+            <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+              {filteredReports.map((item, idx) => (
+                <article
+                  key={item.id}
+                  className="h-full rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col justify-between hover:border-light-primary/50 transition-colors"
+                >
+                  <div>
+                    <SafeImage
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="w-full h-44 object-cover"
+                      fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
+                    />
+                    <div className="p-4 flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          {item.isDemo && <DemoTag />}
+                          <ReportTypeTag type={item.type} />
+                        </div>
+                        <ReportStatusTag status={item.status} />
                       </div>
-                      <ReportStatusTag status={item.status} />
-                    </div>
-                    <h2 className="font-headline text-headline-sm text-light-on-surface">
-                      {item.title}
-                    </h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-2">
-                      {item.description}
-                    </p>
-                    <div className="flex flex-col gap-1 text-body-sm text-light-on-surface-variant pt-1">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className="material-symbols-outlined text-[16px] shrink-0"
-                          aria-hidden="true"
-                        >
-                          location_on
+                      <h2 className="font-headline text-headline-sm text-light-on-surface line-clamp-1">
+                        {item.title}
+                      </h2>
+                      <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-2">
+                        {item.description}
+                      </p>
+                      <div className="flex flex-col gap-1 text-body-sm text-light-on-surface-variant pt-1">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className="material-symbols-outlined text-[15px] shrink-0"
+                            aria-hidden="true"
+                          >
+                            location_on
+                          </span>
+                          <span className="truncate">{item.location}</span>
                         </span>
-                        <span>{item.location}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 tabular-nums">
-                        <span
-                          className="material-symbols-outlined text-[16px] shrink-0"
-                          aria-hidden="true"
-                        >
-                          calendar_today
+                        <span className="inline-flex items-center gap-1.5 tabular-nums">
+                          <span
+                            className="material-symbols-outlined text-[15px] shrink-0"
+                            aria-hidden="true"
+                          >
+                            calendar_today
+                          </span>
+                          <span>{formatDisplayDate(item.incidentDate)}</span>
                         </span>
-                        <span>{formatDisplayDate(item.incidentDate)}</span>
-                      </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="px-4 pb-4">
-                  <button
-                    type="button"
-                    onClick={() => onOpenReport(item.id, item.isDemo ? item : undefined)}
-                    className={`w-full inline-flex items-center justify-center px-4 py-2.5 min-h-[42px] rounded-md font-body text-label-md transition-colors ${
-                      idx === 0
-                        ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
-                        : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
-                    }`}
-                  >
-                    Lihat Detail
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
+                  <div className="px-4 pb-4">
+                    <button
+                      type="button"
+                      onClick={() => onOpenReport(item.id, item.isDemo ? item : undefined)}
+                      className={`w-full inline-flex items-center justify-center px-4 py-2 min-h-[38px] rounded-md font-body text-label-md transition-colors ${
+                        idx === 0
+                          ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
+                          : 'border border-light-outline-variant text-light-primary hover:bg-light-surface-container-low'
+                      }`}
+                    >
+                      Lihat Detail
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
         )}
       </section>
     </main>

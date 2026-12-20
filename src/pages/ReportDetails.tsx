@@ -90,6 +90,31 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
   const [resolveDate, setResolveDate] = useState<string>(() => getLocalTodayIso());
   const [resolvingReport, setResolvingReport] = useState(false);
   const [resolveReportError, setResolveReportError] = useState<string | null>(null);
+  const [isLeavingBack, setIsLeavingBack] = useState(false);
+  const backTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (backTimerRef.current) {
+        window.clearTimeout(backTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleAnimatedBack = (target: 'browse' | 'home') => {
+    if (isLeavingBack) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      onNavigate(target);
+      return;
+    }
+    setIsLeavingBack(true);
+    backTimerRef.current = window.setTimeout(() => {
+      onNavigate(target);
+    }, 150);
+  };
 
   const potentialMatches = useMemo(
     () => findReportMatches(report, allReports, 4),
@@ -325,42 +350,62 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
     report.type === 'Lost' ? 'Chat Pemilik' : 'Chat Pelapor';
 
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+    <main
+      className={`flex-1 w-full max-w-5xl mx-auto px-5 sm:px-6 py-7 sm:py-9 flex flex-col gap-7 sm:gap-8 ${
+        isLeavingBack ? 'animate-page-exit-back' : 'animate-page-enter-forward'
+      }`}
+    >
       <nav
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-2 font-body text-body-sm text-light-on-surface-variant"
       >
         <button
           type="button"
-          onClick={() => onNavigate('home')}
-          className="hover:text-light-primary"
+          onClick={() => handleAnimatedBack('browse')}
+          aria-label="Kembali ke daftar laporan"
+          title="Kembali ke daftar laporan"
+          className="group inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant/70 bg-light-surface-container-lowest text-light-on-surface hover:text-light-primary hover:border-light-primary/50 hover:bg-light-surface-container-low active:scale-95 transition-all duration-200 shrink-0 mr-1 focus-visible:outline-2 focus-visible:outline-light-primary"
+        >
+          <span
+            className="material-symbols-outlined text-[19px] transition-transform duration-200 ease-out group-hover:-translate-x-0.5"
+            aria-hidden="true"
+          >
+            arrow_back
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleAnimatedBack('home')}
+          className="hover:text-light-primary whitespace-nowrap"
         >
           Beranda
         </button>
         <span aria-hidden="true">/</span>
         <button
           type="button"
-          onClick={() => onNavigate('browse')}
-          className="hover:text-light-primary"
+          onClick={() => handleAnimatedBack('browse')}
+          className="hover:text-light-primary whitespace-nowrap"
         >
           Jelajahi Laporan
         </button>
         <span aria-hidden="true">/</span>
-        <span className="text-light-on-surface font-semibold">{report.title}</span>
+        <span className="text-light-on-surface font-semibold truncate max-w-[180px] sm:max-w-md">
+          {report.title}
+        </span>
       </nav>
 
       <article className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden shadow-[0_12px_36px_-12px_rgba(0,67,105,0.10)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        <div className="lg:col-span-5 bg-light-surface-container-low flex items-center justify-center p-4 sm:p-6">
+        <div className="lg:col-span-5 bg-light-surface-container-low flex items-center justify-center p-3.5 sm:p-5">
           <SafeImage
             src={report.imageUrl}
             alt={report.title}
-            className="w-full h-64 sm:h-80 lg:h-full object-cover rounded-lg"
+            className="w-full h-52 sm:h-72 lg:h-full object-cover rounded-lg"
             fallbackIcon={report.type === 'Lost' ? 'search_off' : 'inventory_2'}
           />
         </div>
 
-        <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
-          <div className="flex flex-col gap-4">
+        <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between gap-5">
+          <div className="flex flex-col gap-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 {report.isDemo && <DemoTag />}
@@ -373,7 +418,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
             </div>
 
             <div className="flex flex-col gap-1">
-              <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
+              <h1 className="font-headline text-[22px] leading-snug sm:text-headline-lg text-light-on-surface">
                 {report.title}
               </h1>
               <span className="font-body text-label-md text-light-on-surface-variant">
@@ -381,7 +426,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
               </span>
             </div>
 
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
+            <p className="font-body text-body-sm sm:text-body-md text-light-on-surface-variant text-pretty">
               {report.description}
             </p>
 
@@ -613,13 +658,6 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => onNavigate('browse')}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 min-h-[44px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-lg hover:bg-light-surface-container-low transition-colors"
-              >
-                <span>Kembali ke Daftar</span>
-              </button>
             </div>
           </div>
         </div>
@@ -628,7 +666,7 @@ export const ReportDetails: React.FC<ReportDetailsProps> = ({
       {potentialMatches.length > 0 && (
         <section
           aria-label="Kemungkinan kecocokan otomatis"
-          className="rounded-xl bg-light-surface-container-lowest border border-light-primary/30 p-6 sm:p-8 flex flex-col gap-4"
+          className="rounded-xl bg-light-surface-container-lowest border border-light-primary/30 p-5 sm:p-7 flex flex-col gap-4"
         >
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">

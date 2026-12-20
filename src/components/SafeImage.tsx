@@ -5,6 +5,7 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   fallbackIcon?: string;
+  compact?: boolean;
 }
 
 export function isSafeImageUrl(value: string | undefined | null): value is string {
@@ -39,10 +40,25 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   alt,
   className = 'w-full h-44 object-cover',
   fallbackIcon = 'inventory_2',
+  compact = false,
 }) => {
   const [failed, setFailed] = useState(false);
 
   if (!isSafeImageUrl(src) || failed) {
+    if (compact) {
+      return (
+        <div
+          role="img"
+          aria-label={alt}
+          className={`${className} bg-light-surface-container-low border border-light-outline-variant/40 flex items-center justify-center text-light-primary/70`}
+        >
+          <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+            {fallbackIcon}
+          </span>
+        </div>
+      );
+    }
+
     return (
       <div
         role="img"

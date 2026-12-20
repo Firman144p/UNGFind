@@ -116,6 +116,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(user.displayName || 'Warga UNG');
   const [modalNameDraft, setModalNameDraft] = useState(
     user.displayName && user.displayName !== 'Warga UNG' ? user.displayName : ''
@@ -177,6 +178,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       if (e.key === 'Escape') {
         setMenuOpen(false);
         setNotifOpen(false);
+        setMobileNavOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -205,23 +207,26 @@ export const AppShell: React.FC<AppShellProps> = ({
     currentRoute === 'submit-claim';
 
   return (
-    <div className="min-h-screen flex flex-col justify-between pb-16 md:pb-0 bg-light-surface text-light-on-surface overflow-x-hidden">
-      <header className="sticky top-0 z-40 w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+    <div className="min-h-screen flex flex-col justify-between bg-light-surface text-light-on-surface overflow-x-hidden">
+      <header className="sticky top-0 z-40 w-full border-b border-light-outline-variant/50 bg-light-surface-container-lowest/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3 sm:gap-8">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button
               type="button"
-              onClick={() => onNavigate('home')}
-              className="flex items-center gap-2.5 shrink-0 text-left focus-visible:outline-2 focus-visible:outline-light-primary rounded-md"
+              onClick={() => {
+                setMobileNavOpen(false);
+                onNavigate('home');
+              }}
+              className="flex items-center gap-2 sm:gap-2.5 shrink-0 text-left focus-visible:outline-2 focus-visible:outline-light-primary rounded-md"
             >
-              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-9 h-9 object-contain shrink-0" />
-              <span className="font-headline text-headline-sm text-light-on-surface whitespace-nowrap shrink-0">
+              <img src={ungLogo} alt="Universitas Negeri Gorontalo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />
+              <span className="font-headline text-[17px] sm:text-headline-sm text-light-on-surface whitespace-nowrap shrink-0">
                 UNG Find
               </span>
             </button>
             <span
               role="status"
-              className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap"
+              className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant/60 font-mono text-mono-sm whitespace-nowrap"
             >
               v{APP_VERSION}
             </span>
@@ -272,12 +277,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             )}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div ref={notifRef} className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
+                  setMobileNavOpen(false);
                   setNotifOpen((prev) => !prev);
                 }}
                 aria-expanded={notifOpen}
@@ -475,12 +481,13 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={() => {
                   setNotifOpen(false);
+                  setMobileNavOpen(false);
                   setMenuOpen((prev) => !prev);
                 }}
                 aria-expanded={menuOpen}
                 aria-haspopup="true"
                 aria-label={`Menu akun untuk ${user.displayName}`}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low transition-colors focus-visible:outline-2 focus-visible:outline-light-primary min-h-[40px]"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low transition-colors focus-visible:outline-2 focus-visible:outline-light-primary min-h-[38px] sm:min-h-[40px]"
               >
                 <span className="w-7 h-7 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm shrink-0">
                   {initial}
@@ -489,7 +496,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   {user.displayName}
                 </span>
               <span
-                className="material-symbols-outlined text-[18px] text-light-on-surface-variant"
+                className="material-symbols-outlined text-[18px] text-light-on-surface-variant hidden sm:inline-block"
                 aria-hidden="true"
               >
                 expand_more
@@ -709,9 +716,134 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
             )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setNotifOpen(false);
+                setMobileNavOpen((prev) => !prev);
+              }}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-nav-drawer"
+              aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              className="md:hidden relative w-10 h-10 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center justify-center text-light-on-surface transition-colors shrink-0"
+            >
+              <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                {mobileNavOpen ? 'close' : 'menu'}
+              </span>
+              {!mobileNavOpen && totalUnreadChat > 0 && (
+                <span
+                  aria-label={`${totalUnreadChat} pesan chat belum dibaca`}
+                  className="animate-badge-pop absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-light-error text-light-on-error font-mono text-[10px] font-bold leading-none tabular-nums shadow-sm"
+                >
+                  {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                </span>
+              )}
+            </button>
           </div>
         </div>
       </header>
+
+      {mobileNavOpen && (
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi seluler"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileNavOpen(false);
+          }}
+          className="md:hidden fixed inset-0 top-14 z-30 bg-light-on-surface/35 backdrop-blur-[2px]"
+        >
+          <nav
+            aria-label="Navigasi seluler"
+            className="animate-msg-pop bg-light-surface-container-lowest border-b border-light-outline-variant/60 px-5 py-4 shadow-xl flex flex-col gap-1.5 max-h-[calc(100vh-3.5rem)] overflow-y-auto"
+          >
+            {navItems.map((item) => {
+              const active =
+                item.route === 'browse' ? isBrowseGroup : currentRoute === item.route;
+              const isChat = item.route === 'chat-room';
+              return (
+                <button
+                  key={item.route}
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    onNavigate(item.route);
+                  }}
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg font-body text-label-lg transition-colors ${
+                    active
+                      ? 'bg-light-surface-container-low text-light-primary'
+                      : 'text-light-on-surface hover:bg-light-surface-container-low'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-3">
+                    <span
+                      className="material-symbols-outlined text-[20px]"
+                      style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                      aria-hidden="true"
+                    >
+                      {item.icon}
+                    </span>
+                    <span>{item.label}</span>
+                  </span>
+                  {isChat && totalUnreadChat > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-light-error text-light-on-error font-mono text-[11px] font-bold tabular-nums">
+                      {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            <div className="my-1.5 border-t border-light-outline-variant/40" />
+
+            {user.role === 'admin' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  onNavigate('admin');
+                }}
+                aria-current={currentRoute === 'admin' ? 'page' : undefined}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg font-body text-label-lg transition-colors ${
+                  currentRoute === 'admin'
+                    ? 'bg-light-surface-container-low text-light-primary'
+                    : 'text-light-primary hover:bg-light-surface-container-low'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  admin_panel_settings
+                </span>
+                <span>Panel Admin</span>
+              </button>
+            ) : (
+              isGuest &&
+              !previewMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    if (onOpenAdminLogin) {
+                      onOpenAdminLogin();
+                    } else {
+                      onNavigate('admin');
+                    }
+                  }}
+                  className="w-full flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg font-body text-label-lg text-light-primary hover:bg-light-surface-container-low transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    admin_panel_settings
+                  </span>
+                  <span>Masuk Panel Admin</span>
+                </button>
+              )
+            )}
+          </nav>
+        </div>
+      )}
 
       {(previewMode || activeRestriction || authNotice || dataError) && (
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 flex flex-col gap-2">
@@ -945,47 +1077,6 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
       )}
-
-      <nav
-        aria-label="Navigasi seluler"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-light-outline-variant/60 bg-light-surface-container-lowest px-1.5 py-1.5 grid grid-cols-5 gap-1"
-      >
-        {navItems.map((item) => {
-          const active =
-            item.route === 'browse' ? isBrowseGroup : currentRoute === item.route;
-          const isChat = item.route === 'chat-room';
-          return (
-            <button
-              key={item.route}
-              type="button"
-              onClick={() => onNavigate(item.route)}
-              aria-current={active ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center py-1.5 min-h-[44px] rounded-md ${
-                active ? 'text-light-primary' : 'text-light-on-surface-variant'
-              }`}
-            >
-              <span className="relative inline-flex items-center justify-center">
-                <span
-                  className="material-symbols-outlined text-[20px]"
-                  style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                  aria-hidden="true"
-                >
-                  {item.icon}
-                </span>
-                {isChat && totalUnreadChat > 0 && (
-                  <span
-                    aria-label={`${totalUnreadChat} pesan chat belum dibaca`}
-                    className="animate-badge-pop animate-bubble-pulse absolute -top-1.5 -right-2.5 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-light-error text-light-on-error font-mono text-[10px] font-bold leading-none tabular-nums shadow-sm"
-                  >
-                    {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
-                  </span>
-                )}
-              </span>
-              <span className="font-body text-label-sm">{item.mobileLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
       {nameModalOpen && !previewMode && onUpdateDisplayName && (
         <div
           role="dialog"

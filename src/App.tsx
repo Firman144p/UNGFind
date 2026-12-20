@@ -208,6 +208,7 @@ function AppContent() {
   const [selectedDemoReport, setSelectedDemoReport] = useState<ReportItem | null>(null);
   const [manualNameModalOpen, setManualNameModalOpen] = useState(false);
   const [firstVisitNameDismissedInSession, setFirstVisitNameDismissedInSession] = useState(false);
+  const [navDirection, setNavDirection] = useState<'neutral' | 'forward' | 'back'>('neutral');
 
   const [dataLoading, setDataLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1130,6 +1131,10 @@ const syncAuthUser = useCallback(
         setChatInitialThreadId(null);
       }
     }
+    const isBackFromDetail =
+      (routeRef.current === 'report-details' || routeRef.current === 'submit-claim') &&
+      (nextRoute === 'browse' || nextRoute === 'home');
+    setNavDirection(isBackFromDetail ? 'back' : 'neutral');
     setRoute(nextRoute);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1145,6 +1150,7 @@ const syncAuthUser = useCallback(
   };
 
   const handleOpenReport = (reportId: string, demoItem?: ReportItem) => {
+    setNavDirection('forward');
     setSelectedDemoReport(
       demoItem || (previewMode ? PREVIEW_REPORTS.find((r) => r.id === reportId) || null : null)
     );
@@ -1601,29 +1607,47 @@ const syncAuthUser = useCallback(
       onSignOut={handleSignOut}
     >
       {route === 'home' && (
-        <HomeDashboard
-          user={activeUser}
-          reports={activeReports}
-          myReports={isPreviewActive ? [] : myReports}
-          announcements={isPreviewActive ? [] : announcements}
-          loading={isPreviewActive ? false : dataLoading}
-          previewMode={isPreviewActive}
-          onEditName={() => setManualNameModalOpen(true)}
-          onNavigate={handleNavigate}
-          onSearchBrowse={handleSearchBrowse}
-          onOpenReport={handleOpenReport}
-        />
+        <div
+          key="route-home"
+          className={
+            navDirection === 'back'
+              ? 'flex-1 flex flex-col w-full animate-page-enter-back'
+              : 'flex-1 flex flex-col w-full'
+          }
+        >
+          <HomeDashboard
+            user={activeUser}
+            reports={activeReports}
+            myReports={isPreviewActive ? [] : myReports}
+            announcements={isPreviewActive ? [] : announcements}
+            loading={isPreviewActive ? false : dataLoading}
+            previewMode={isPreviewActive}
+            onEditName={() => setManualNameModalOpen(true)}
+            onNavigate={handleNavigate}
+            onSearchBrowse={handleSearchBrowse}
+            onOpenReport={handleOpenReport}
+          />
+        </div>
       )}
 
       {route === 'browse' && (
-        <BrowseReports
-          reports={activeReports}
-          loading={isPreviewActive ? false : dataLoading}
-          initialKeyword={browseKeyword}
-          previewMode={isPreviewActive}
-          onNavigate={handleNavigate}
-          onOpenReport={handleOpenReport}
-        />
+        <div
+          key="route-browse"
+          className={
+            navDirection === 'back'
+              ? 'flex-1 flex flex-col w-full animate-page-enter-back'
+              : 'flex-1 flex flex-col w-full'
+          }
+        >
+          <BrowseReports
+            reports={activeReports}
+            loading={isPreviewActive ? false : dataLoading}
+            initialKeyword={browseKeyword}
+            previewMode={isPreviewActive}
+            onNavigate={handleNavigate}
+            onOpenReport={handleOpenReport}
+          />
+        </div>
       )}
 
       {route === 'report-details' && (

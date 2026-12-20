@@ -114,3 +114,59 @@ export const ClaimStatusTag: React.FC<{ status: ClaimStatus }> = ({ status }) =>
     </span>
   );
 };
+
+export const ReportInlineMeta: React.FC<{
+  type: ReportType;
+  status: ReportStatus;
+  isDemo?: boolean;
+  suffix?: string;
+}> = ({ type, status, isDemo = false, suffix }) => {
+  const typeLabel = REPORT_TYPE_LABELS[type];
+  const statusLabel = REPORT_STATUS_LABELS[status] || status;
+
+  const typeColorClass = type === 'Lost' ? 'text-light-error' : 'text-light-primary';
+
+  const statusColorClass =
+    status === 'Active'
+      ? 'text-emerald-700'
+      : status === 'Pending Review'
+      ? 'text-amber-700'
+      : status === 'More Information Needed'
+      ? 'text-light-primary'
+      : status === 'Claim Submitted'
+      ? 'text-sky-700'
+      : status === 'Rejected'
+      ? 'text-light-error'
+      : 'text-light-on-surface-variant';
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 font-body text-[11px] leading-4 font-semibold tracking-tight">
+      <span className={`${typeColorClass} whitespace-nowrap`}>{typeLabel}</span>
+      <span aria-hidden="true" className="text-light-outline-variant font-normal">
+        ·
+      </span>
+      <span className={`${statusColorClass} whitespace-nowrap`}>{statusLabel}</span>
+      {isDemo && (
+        <>
+          <span aria-hidden="true" className="text-light-outline-variant font-normal">
+            ·
+          </span>
+          <span className="font-mono text-[10px] font-medium text-light-on-surface-variant whitespace-nowrap">
+            Demo
+          </span>
+        </>
+      )}
+      {suffix && (
+        <>
+          <span aria-hidden="true" className="text-light-outline-variant font-normal">
+            ·
+          </span>
+          <span className="font-mono text-[10px] font-medium text-light-on-surface-variant whitespace-nowrap">
+            {suffix}
+          </span>
+        </>
+      )}
+    </div>
+  );
+};
+

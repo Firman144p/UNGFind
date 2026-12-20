@@ -12,7 +12,7 @@ import {
 import { UpdateMyReportInput } from '../services/supabaseService';
 import { countMatchesForReport } from '../utils/matching';
 import { SafeImage } from '../components/SafeImage';
-import { ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
+import { ReportInlineMeta, ReportStatusTag, ReportTypeTag } from '../components/StatusPill';
 import { formatDisplayDate } from './HomeDashboard';
 
 interface MyReportsProps {
@@ -140,13 +140,13 @@ export const MyReports: React.FC<MyReportsProps> = ({
   };
 
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+    <main className="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-6 py-7 sm:py-10 flex flex-col gap-7 sm:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-headline text-display-lg-mobile lg:text-headline-lg text-light-on-surface">
+          <h1 className="font-headline text-[24px] leading-tight sm:text-headline-lg text-light-on-surface">
             Laporan Saya
           </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">
+          <p className="font-body text-body-sm sm:text-body-md text-light-on-surface-variant mt-1">
             Pantau status peninjauan dan pembaruan laporan barang hilang maupun ditemukan yang Anda kirim.
           </p>
         </div>
@@ -190,17 +190,20 @@ export const MyReports: React.FC<MyReportsProps> = ({
       )}
 
       {loading ? (
-        <section className="flex flex-col gap-2.5" aria-label="Memuat laporan">
+        <section
+          className="flex flex-col divide-y divide-light-outline-variant/40 sm:divide-y-0 sm:gap-2.5"
+          aria-label="Memuat laporan"
+        >
           {[1, 2].map((slot) => (
             <div
               key={slot}
-              className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-6 flex items-center gap-4 animate-pulse"
+              className="py-4 sm:p-6 sm:rounded-xl sm:bg-light-surface-container-lowest sm:border sm:border-light-outline-variant/60 flex items-center gap-3.5 sm:gap-4 animate-pulse"
             >
-              <div className="w-16 h-16 rounded-lg bg-light-surface-container-high shrink-0" />
+              <div className="w-[72px] h-[72px] sm:w-16 sm:h-16 rounded-lg bg-light-surface-container-high shrink-0" />
               <div className="flex-1 flex flex-col gap-2">
-                <div className="h-4 w-32 rounded bg-light-surface-container-high" />
-                <div className="h-5 w-56 rounded bg-light-surface-container-high" />
-                <div className="h-3 w-40 rounded bg-light-surface-container" />
+                <div className="h-3.5 w-32 rounded bg-light-surface-container-high" />
+                <div className="h-4 w-48 max-w-full rounded bg-light-surface-container-high" />
+                <div className="h-3 w-36 max-w-full rounded bg-light-surface-container" />
               </div>
             </div>
           ))}
@@ -267,7 +270,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
           </div>
         </section>
       ) : (
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col divide-y divide-light-outline-variant/40 sm:divide-y-0 sm:gap-3">
           {reports.map((item) => {
             const canEdit =
               item.status === 'Pending Review' ||
@@ -289,48 +292,72 @@ export const MyReports: React.FC<MyReportsProps> = ({
             return (
               <article
                 key={item.id}
-                className="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 p-4 sm:p-6 flex flex-col gap-4"
+                className="py-4 sm:p-6 sm:rounded-xl sm:bg-light-surface-container-lowest sm:border sm:border-light-outline-variant/60 flex flex-col gap-3.5 sm:gap-4"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-start gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                  <button
+                    type="button"
+                    onClick={() => onOpenReport(item.id)}
+                    className="flex items-center sm:items-start gap-3.5 sm:gap-4 text-left flex-1 min-w-0 rounded-lg py-0.5 px-1 -mx-1 hover:bg-light-surface-container-low/40 sm:hover:bg-transparent !translate-y-0 active:!scale-[0.99] transition-colors"
+                  >
                     <SafeImage
                       src={item.imageUrl}
                       alt={item.title}
-                      className="w-16 h-16 rounded-lg object-cover shrink-0"
+                      compact
+                      className="w-[72px] h-[72px] sm:w-16 sm:h-16 rounded-lg object-cover shrink-0"
                       fallbackIcon={item.type === 'Lost' ? 'search_off' : 'inventory_2'}
                     />
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <div className="sm:hidden">
+                        <ReportInlineMeta
+                          type={item.type}
+                          status={item.status}
+                          suffix={
+                            matchCount > 0
+                              ? `${matchCount} cocok`
+                              : `#${item.caseCode}`
+                          }
+                        />
+                      </div>
+                      <div className="hidden sm:flex flex-wrap items-center gap-2">
                         <ReportTypeTag type={item.type} />
                         <ReportStatusTag status={item.status} />
                         {matchCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenReport(item.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-[12px] font-semibold hover:opacity-90"
-                          >
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-[12px] font-semibold">
                             <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                               auto_awesome
                             </span>
                             <span>{matchCount} cocok</span>
-                          </button>
+                          </span>
                         )}
                         <span className="font-mono text-mono-sm text-light-on-surface-variant">
                           #{item.caseCode}
                         </span>
                       </div>
-                      <h2 className="font-headline text-headline-sm text-light-on-surface">
+                      <h2 className="font-headline text-[15px] sm:text-headline-sm text-light-on-surface line-clamp-1">
                         {item.title}
                       </h2>
-                      <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                        {formatDisplayDate(item.incidentDate)} · {item.location}
-                        {item.status === 'Resolved' && item.handoverDate
-                          ? ` · Diserahkan ${formatDisplayDate(item.handoverDate)}`
-                          : ''}
-                      </span>
+                      <div className="flex items-center gap-1.5 font-body text-[12px] sm:text-body-sm text-light-on-surface-variant min-w-0 tabular-nums">
+                        <span className="truncate">{item.location}</span>
+                        <span aria-hidden="true" className="text-light-outline shrink-0">
+                          ·
+                        </span>
+                        <span className="shrink-0">
+                          {formatDisplayDate(item.incidentDate)}
+                          {item.status === 'Resolved' && item.handoverDate
+                            ? ` · Diserahkan ${formatDisplayDate(item.handoverDate)}`
+                            : ''}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span
+                      className="sm:hidden material-symbols-outlined text-[18px] text-light-outline shrink-0"
+                      aria-hidden="true"
+                    >
+                      chevron_right
+                    </span>
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 pl-[86px] sm:pl-0">
                     {canEdit && editingId !== item.id && (
                       <button
                         type="button"
@@ -341,7 +368,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                             : undefined
                         }
                         onClick={() => startEditing(item)}
-                        className="inline-flex items-center justify-center px-3.5 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center px-3 py-1.5 sm:px-3.5 sm:py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-on-surface font-body text-[12px] sm:text-label-md hover:bg-light-surface-container-low whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {item.status === 'More Information Needed' ? 'Perbarui & Kirim Ulang' : 'Ubah'}
                       </button>
@@ -361,9 +388,9 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           setResolveDate(getLocalTodayIso());
                           setPendingResolve(item);
                         }}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-label-md hover:opacity-90 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 min-h-[40px] rounded-md bg-light-secondary-container text-light-on-secondary-container font-body text-[12px] sm:text-label-md hover:opacity-90 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[16px] sm:text-[18px]" aria-hidden="true">
                           task_alt
                         </span>
                         <span>Barang Sudah Kembali</span>
@@ -384,9 +411,9 @@ export const MyReports: React.FC<MyReportsProps> = ({
                           setPendingDelete(item);
                         }}
                         aria-label={`Hapus laporan ${item.title}`}
-                        className="inline-flex items-center justify-center gap-1 px-3.5 py-2 min-h-[40px] rounded-md border border-light-error/40 text-light-error font-body text-label-md hover:bg-light-error-container/30 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:px-3.5 sm:py-2 min-h-[40px] rounded-md border border-light-error/40 text-light-error font-body text-[12px] sm:text-label-md hover:bg-light-error-container/30 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[16px] sm:text-[18px]" aria-hidden="true">
                           delete
                         </span>
                         <span>Hapus</span>
@@ -395,7 +422,7 @@ export const MyReports: React.FC<MyReportsProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenReport(item.id)}
-                      className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
+                      className="hidden sm:inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded-md border border-light-outline-variant text-light-primary font-body text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
                     >
                       Lihat Detail
                     </button>
